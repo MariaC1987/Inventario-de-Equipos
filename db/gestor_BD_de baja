@@ -1,0 +1,117 @@
+import mysql.connector
+from mysql.connector import Error
+
+# Configuración de la base de datos - ajusta según tu entorno
+DB_CONFIG = {
+    'host': 'localhost',
+    'user': 'root',
+    'password': '',
+    'database': 'Guaymaral_3',
+    'port': 3306
+}
+
+# Diccionario que mapea subtipos a categorías principales
+MAPEO_CATEGORIAS = {
+    'PC': ['TODO EN UNO', 'CPU', 'CPU MINI PC', 'PORTATIL', 'ESCRITORIO', 'CPU NUC', 'SERVIDOR', 'PENDIENTE'],
+    'RADIO': ['RADIO'],
+    'RADIO SEGURIDAD': ['RADIO SEGURIDAD'],
+    'IMPRESORA': ['IMPRESORA TERMICA', 'IMPRESORA MATRICIAL', 'IMPRESORA MULTIFUNCIONAL', 'IMPRESORA DE ETIQUETAS', 'IMPRESORA FOTOGRAFICA ECO TANK'],
+    'MONITOR': ['MONITOR', 'MONITOR / TELEVISOR', 'MONITOR INDUSTRIAL'],
+    'UPS': ['UPS', 'BANCO DE BATERIAS UPS'],
+    'DECODIFICADOR': ['DECODIFICADOR'],
+    'VARIOS': ['ANTENA', 'BOCINA', 'RECONOCIMIENTO FACIAL', 'TECLADO LCD WIRED', 'SISTEMA METEOROLOGICO', 'MAQUINA PLASTIFICADORA', 'VARIOS'],
+    'CAMARA': ['CAMARA', 'CAMARA / MINIDOMO'],
+    'NV_DVR': ['DVR', 'NVR'],
+    'HUB': ['HUB RECEPTOR VIDEO'],
+    'RAICECOM': ['RAICECOM'],
+    'ROUTER_INTERNET': ['FIREWALL', 'ROUTER', 'ACCESS POINT'],
+    'SWITCH': ['SWITCH'],
+    'TELEFONO': ['TELEFONO'],
+    'TABLETS': ['TABLET'],
+    'LECTOR_CODIGOS': ['LECTOR DE CODIGOS']
+}
+
+# Diccionario que mapea categorías a procedimientos almacenados (completa según tus SPs)
+PROCEDIMIENTOS_COMPLETAR = {
+    'PC': 'SP_CompletarPC',
+    'RADIO': 'SP_CompletarRadios',
+    'RADIO SEGURIDAD': 'SP_CompletarRadiosSeguridad',
+    'IMPRESORA': 'SP_CompletarImpresoras',
+    'MONITOR': 'SP_CompletarMonitores',
+    'UPS': 'SP_CompletarUPS',
+    'DECODIFICADORES': 'SP_CompletarDecodificadores',
+    'VARIOS': 'SP_CompletarVarios',
+    'CAMARA': 'SP_CompletarCamaras',
+    'NV_DVR': 'SP_CompletarNVDVR',
+    'HUB RECEPTOR VIDEO': 'SP_CompletarHUB',
+    'RAICECOM': 'SP_CompletarRaicecom',
+    'ROUTER': 'SP_CompletarROUTER_INTERNET',
+    'SWITCH': 'SP_CompletarSwitch',
+    'TELEFONO': 'SP_CompletarTelefono',
+    'TABLET': 'SP_CompletarTablets',
+    'LECTOR DE CODIGOS': 'SP_CompletarLectorCodigos'
+}
+
+def get_procedure_name(tipo_equipo_especifico):
+    """ Obtiene el nombre del procedimiento almacenado para el equipo específico """
+    for categoria, subtipos in MAPEO_CATEGORIAS.items():
+        if tipo_equipo_especifico in subtipos:
+            return PROCEDIMIENTOS_COMPLETAR.get(categoria)
+    return None
+
+def get_connection():
+    """ Establece conexión a la base de datos """
+    try:
+        connection = mysql.connector.connect(**DB_CONFIG)
+        if connection.is_connected():
+            return connection
+    except Error as e:
+        print(f"Error de conexión: {e}")
+    return None
+
+def registro_rapido(serie, tipo_equipo, marca, modelo, ubicacion):
+    """ Inserta un registro rápido en la tabla Equipos """
+    connection = get_connection()
+    if connection:
+        cursor = connection.cursor()
+        try:
+            sql = "INSERT INTO Equipos (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion) VALUES (%s, %s, %s, %s, %s)"
+            cursor.execute(sql, (serie, tipo_equipo, marca, modelo, ubicacion))
+            connection.commit()
+            print(f"Equipo {serie} registrado correctamente.")
+        except Error as e:
+            print(f"Error al registrar: {e}")
+        finally:
+            cursor.close()
+            connection.close()
+
+def completar_registro(tipo_equipo, datos_detallados):
+    """ Llama al procedimiento almacenado para completar el registro """
+    nombre_sp = get_procedure_name(tipo_equipo)
+    if not nombre_sp:
+        print(f"Error: Tipo de equipo '{tipo_equipo}' no soportado para completar el registro.")
+        return
+    
+    connection = get_connection()
+    if connection:
+        cursor = connection.cursor()
+        try:
+            cursor.callproc(nombre_sp, datos_detallados)
+            connection.commit()
+            print(f"Registro completo exitoso para el equipo {tipo_equipo}.")
+        except Error as e:
+            print(f"Error al ejecutar el procedimiento {nombre_sp}: {e}")
+        finally:
+            cursor.close()
+            connection.close()
+
+# Ejemplo de uso
+if __name__ == '__main__':
+
+    
+    # Registro rápido
+    registro_rapido('SERIE123', 'CPU', 'HP', 'ELITEBOOK', 'SALA 1')
+    
+    # Completar registro con detalles - ejemplo de parámetros, cambia según tu SP
+    # Ejemplo: completar_registro('CPU', ('SERIE123', 'Intel i7', 16, 'SSD 512GB', 'Windows 10'))
+    completar_registro('CPU', ('SERIE123', 'Intel i7', 16, 'SSD 512GB', 'Windows 10'))
