@@ -3,10 +3,16 @@
   <img src="https://github.com/MariaC1987/Inventario-de-Equipos/blob/master/Banner.png?raw=true" alt="Proyecto de Inventario" />
 </p>
 
-<!-- Título con typing effect -->
+<!-- Título con typing effect  -->
+<!-- Título con typing effect, (loop) estilo retro consola -->
 <p align="center">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&size=28&pause=800&color=9B3B68&center=true&vCenter=true&width=800&lines=✨+MariaC1987,+aprendiz+de+programación!;🦝+Sistema+para+gestionar+equipos!" alt="Typing SVG" />
+  <img src="https://readme-typing-svg.demolab.com?font=VT323&size=32&pause=800&color=9B3B68&center=true&vCenter=true&width=1000&lines=%E2%98%86%F0%9F%A6%9D+MariaC1987,+aprendiz+de+programaci%C3%B3n!%E2%9C%A8:*.%C2%B0%E2%98%85*+%E3%80%82;%E2%98%86+%F0%9F%96%A8Sistema+para+gestionar+equipos!%F0%9F%92%BB:*.%C2%B0%E2%98%85*" alt="Typing SVG" />
 </p>
+
+
+
+
+
 
 ---
 
