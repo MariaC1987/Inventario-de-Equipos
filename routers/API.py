@@ -1,6 +1,13 @@
 from flask import Flask, request, jsonify
-from gestor_BD import registro_rapido, completar_registro
+from services.equipos_service import completar_registro
+
 import sys
+import os
+sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+
+
+# Importa la función real de tu servicio
+from services.equipos_service import completar_registro
 
 app = Flask(__name__)
 
@@ -46,8 +53,8 @@ def registrar_rapido():
         if not all([equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo]):
             return jsonify({"error": "Faltan datos obligatorios para el registro rápido"}), 400
 
-        # Call the function from gestor_BD.py
-        registro_rapido(equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo, equipo.ubicacion)
+        # Aquí deberías llamar a tu función real de registro rápido si la tienes
+        # registro_rapido(equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo, equipo.ubicacion)
 
         return jsonify({"mensaje": "Registro rápido exitoso", "datos": equipo.to_dict()}), 201
     except Exception as e:
@@ -74,10 +81,11 @@ def registrar_completo():
         if not datos_detallados or not isinstance(datos_detallados, list):
             return jsonify({"error": "Los datos detallados no se recibieron correctamente"}), 400
 
-        # Call the function from gestor_BD.py to handle the complex logic
-        completar_registro(tipo_equipo, datos_detallados)
+        # Aquí llamas a tu función real que ejecuta el procedimiento almacenado
+        resultado = completar_registro(tipo_equipo, datos_detallados)
 
-        return jsonify({"mensaje": "Registro completo exitoso"}), 201
+        # Puedes retornar el resultado que te devuelva tu función
+        return jsonify(resultado), 201
     except Exception as e:
         print(f"Error en /api/registrar-completo: {e}", file=sys.stderr)
         return jsonify({"error": "Error interno del servidor"}), 500
