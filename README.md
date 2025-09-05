@@ -55,7 +55,7 @@ Este es un **sistema de gestión de inventario de equipos para el club**, que gu
 - Funciones para: mover equipos, registrar bajas, listar activos, buscar con filtros.  
 - Integridad referencial garantizada (nada de duplicar números de serie).  
 
-> 🦝 *“Yo vigilo que todo esté ordenado y sin duplicados, ¿ok?”*  
+> 🦝 *“Es una logica algo sencilla pero se entiende ¿Verdad?”*  
 
 ---
 
