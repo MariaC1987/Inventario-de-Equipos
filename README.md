@@ -17,7 +17,7 @@
 ---
 
 ## 📦 Resumen del Proyecto  
-Este es un **sistema de gestión de inventario de equipos para el club**, que guarda información básica y **detalles específicos según el tipo de equipo**, además de su **estado, ubicación y responsables asignados**.  
+Este es un **sistema de gestión de inventario de equipos**, que guarda información básica y **detalles específicos según el tipo de equipo**, además de su **estado, ubicación y responsables asignados**.  
 
 > 🦝 *“Yo me encargo quede bonito y organizado!: ¡así nunca se nos pierde un equipo!”*  
 
