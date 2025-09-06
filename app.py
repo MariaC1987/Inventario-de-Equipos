@@ -1,16 +1,14 @@
-from flask import Flask, request, jsonify
-from services.equipos_service import registro_rapido
+from flask import Flask
+from flask_cors import CORS
+
+# Importa el archivo con tus rutas para que se añadan a la app
+import routers.API
 
 app = Flask(__name__)
 
-@app.route('/equipos/registro_rapido', methods=['POST'])
-def api_registro_rapido():
-    data = request.get_json()
-    success = registro_rapido(data['serie'], data['tipo_equipo'], data['marca'], data['modelo'], data['ubicacion'])
-    if success:
-        return jsonify({"message": "Registro rápido exitoso"}), 201
-    else:
-        return jsonify({"error": "Error al insertar equipo"}), 400
+# Configura CORS para permitir peticiones desde cualquier dominio
+CORS(app)
 
 if __name__ == '__main__':
-    app.run(debug=True)
+    # Ejecuta el servidor Flask en modo desarrollo, puerto 5000
+    app.run(host='0.0.0.0', port=5000, debug=True)
