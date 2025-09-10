@@ -8,7 +8,7 @@ from routers.API import api_blueprint  # Importar blueprint con todas las rutas 
 
 def create_app():
     """Función factory que crea y configura la aplicación Flask.
-    Esto permite modularidad, múltiples instancias y mejor mantenimiento."""
+       Esto permite modularidad, múltiples instancias y mejor mantenimiento."""
     # Crear instancia principal de Flask
     app = Flask(__name__)
 
@@ -30,7 +30,7 @@ def create_app():
 
 if __name__ == '__main__':
     """Punto de entrada principal si se ejecuta este archivo directamente.
-    Lanza el servidor Flask en modo debug, accesible en todas las interfaces de red,
-    puerto 5000."""
+       Lanza el servidor Flask en modo debug, accesible en todas las interfaces de red,
+       puerto 5000."""
     app = create_app()
     app.run(host='0.0.0.0', port=5000, debug=True)

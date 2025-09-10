@@ -1,10 +1,8 @@
 # En este módulo centralizamos la lógica de negocio asociada a los equipos,
 # incluyendo llamadas a procedimientos almacenados y validaciones.
 
-from db.connection import execute_query, execute_procedure
+from db.connection import execute_query, execute_procedure, get_connection
 from models.equipo import Equipo
-
-
 
 # Diccionario que asocia categorías principales con subtipos específicos
 MAPEO_CATEGORIAS = {
@@ -26,8 +24,6 @@ MAPEO_CATEGORIAS = {
     'TABLETS': ['TABLET'],
     'LECTOR_CODIGOS': ['LECTOR DE CODIGOS']
 }
-
-
 
 # Diccionario que asocia las categorías con sus correspondientes procedimientos almacenados
 PROCEDIMIENTOS_COMPLETAR = {
@@ -71,7 +67,8 @@ def registro_rapido_equipo(data):
         tipo_equipo=data.get('tipo_equipo'),
         marca=data.get('marca'),
         modelo=data.get('modelo'),
-        ubicacion=data.get('ubicacion')
+        ubicacion=data.get('ubicacion'),
+        foto_url=data.get('foto_url')  # Nuevo campo
     )
     try:
         # Validamos los campos obligatorios y reglas de negocio con el método validar()
@@ -81,15 +78,61 @@ def registro_rapido_equipo(data):
         return {"error": str(e)}
 
     # Sentencia SQL para insertar un equipo nuevo en la base de datos
-    sql = "INSERT INTO Equipos (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion) VALUES (%s, %s, %s, %s, %s)"
-    success = execute_query(sql, (equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo, equipo.ubicacion))
+    sql = "INSERT INTO Equipos (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, foto_url) VALUES (%s, %s, %s, %s, %s, %s)"
+    success = execute_query(sql, (equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo, equipo.ubicacion, equipo.foto_url))
 
     if success:
         return {"message": "Equipo registrado exitosamente"}
     else:
         return {"error": "Error al insertar equipo"}
 
-#---------------------------------------------------------------------------------------------------------------
+
+def guardar_equipo(equipo):
+    """Guarda un equipo en la base de datos incluyendo el campo foto_url"""
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        sql = """
+        INSERT INTO Equipos (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, foto_url)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        """
+        valores = (
+            equipo.serie,
+            equipo.tipo_equipo,
+            equipo.marca,
+            equipo.modelo,
+            equipo.ubicacion,
+            equipo.foto_url
+        )
+        cursor.execute(sql, valores)
+        conn.commit()
+        cursor.close()
+        return equipo.to_dict()
+    except Exception as e:
+        conn.rollback()
+        print(f"Error guardando equipo: {e}")
+        return {"error": str(e)}
+
+
+def actualizar_equipo(serie, ubicacion, responsable, foto_url=None):
+    """Actualiza ubicación, responsable y foto_url en tabla Equipos por número de serie"""
+    conn = get_connection()
+    try:
+        cursor = conn.cursor()
+        sql = """
+        UPDATE Equipos
+        SET Ubicacion=%s, Responsable=%s, foto_url=%s
+        WHERE Serie=%s
+        """
+        cursor.execute(sql, (ubicacion, responsable, foto_url, serie))
+        conn.commit()
+        cursor.close()
+        return {"mensaje": f"Equipo {serie} actualizado"}
+    except Exception as e:
+        conn.rollback()
+        print(f"Error actualizando equipo: {e}")
+        return {"error": str(e)}
+
 
 def completar_registro(tipo_equipo_especifico, datos_detallados):
     """Completa el registro de un equipo llamando al procedimiento almacenado correspondiente.
@@ -162,3 +205,5 @@ def buscar_equipos_avanzado(tipo_equipo=None, marca=None, ubicacion=None, estado
 def detalle_equipo_por_serie(serie):
     resultados = execute_procedure('SP_EquipoDetallePorSerie', (serie,))
     return resultados
+
+

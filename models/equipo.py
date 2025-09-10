@@ -17,7 +17,8 @@ class Equipo:
 
     def __init__(self, serie, tipo_equipo=None, placa=None, placa_homologada=None, placa_2014=None,
                  modelo=None, marca=None, nombre_equipo=None, ubicacion=None, responsable=None,
-                 estado='ACTIVO', fecha_baja=None, equipo_reemplazo=None, estado_registro='BORRADOR'):
+                 estado='ACTIVO', fecha_baja=None, equipo_reemplazo=None, estado_registro='BORRADOR',
+                 foto_url=None):
         self.serie = serie                      # Llave primaria única del equipo
         self.tipo_equipo = tipo_equipo          # Tipo general, e.g., CPU, RADIO
         self.placa = placa                      # Placa única, posiblemente nula
@@ -32,6 +33,7 @@ class Equipo:
         self.fecha_baja = fecha_baja            # Fecha en que fue dado de baja si aplica
         self.equipo_reemplazo = equipo_reemplazo # Serie de equipo que lo reemplaza si aplica
         self.estado_registro = estado_registro  # Estado del registro: BORRADOR o COMPLETO
+        self.foto_url = foto_url     # <-- Asignación del nuevo campo
 
     def validar(self):
         """ Validaciones simples que pueden crecer conforme a tus reglas.
