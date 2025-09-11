@@ -1,6 +1,6 @@
 <!-- Banner personalizado -->
 <p align="center">
-  <img src="https://github.com/MariaC1987/Inventario-de-Equipos/blob/master/Banner.png?raw=true" alt="Proyecto de Inventario" />
+  <img src="banner/Banner.png" />
 </p>
 
 <!-- Título con typing effect  -->
@@ -70,5 +70,5 @@ Este es un **sistema de gestión de inventario de equipos**, que guarda informac
 
 <!-- Footer con banner personalizado -->
 <p align="center">
-  <img src="https://github.com/MariaC1987/Inventario-de-Equipos/blob/master/Banner1.png?raw=true" alt="Gracias por visitar" />
+  <img src="banner/Banner1.png" />
 </p>
