@@ -4,7 +4,7 @@ from io import BytesIO
 from werkzeug.utils import secure_filename
 
 # Importar servicios para equipos e impresión
-from services.impresion_service import generar_pdf_acta
+from services.impresion_service import generar_pdf_asignacion_activos_tablas
 from services.equipos_service import (
     completar_registro, listar_equipos_activos, detalle_equipo_por_serie,
     mover_equipo, registrar_baja_equipo, guardar_equipo, actualizar_equipo
@@ -53,24 +53,32 @@ def upload_image():
 @api_blueprint.route('/imprimir-acta', methods=['POST'])
 def imprimir_acta():
     try:
-        datos = request.json  # Datos JSON con equipos y datos generales
-        equipos = datos.get('equipos', [])
-        datos_generales = datos.get('datos_generales', {})
+        datos = request.json
 
-        # Generar PDF (bytes)
-        pdf_bytes = generar_pdf_acta(equipos, datos_generales)
+        datos_responsable = datos.get('datos_responsable', {})
+        datos_entrega = datos.get('datos_entrega', {})
+        lista_activos = datos.get('lista_activos', [])
+        clausula = datos.get('clausula', '')  # Puedes enviar vacío, el boceto tiene cláusula fija
+        observaciones = datos.get('observaciones', '')
 
-        # Retornar archivo PDF para mostrar o descarga
+        # No se usan firmas visibles en ese boceto, si quieres agregarlas se puede
+        firmas = None
+
+        pdf_bytes = generar_pdf_asignacion_activos_tablas(
+            datos_responsable, datos_entrega, lista_activos, observaciones
+        )
+
         return send_file(
             BytesIO(pdf_bytes),
             mimetype='application/pdf',
-            as_attachment=False,  # Cambiar a True para forzar descarga
-            download_name='acta_entrega.pdf'
+            as_attachment=False,
+            download_name='asignacion_activos.pdf'
         )
     except Exception as e:
+        current_app.logger.error(f"Error generando PDF: {str(e)}")
         return jsonify({"error": f"Error generando PDF: {str(e)}"}), 500
-
-
+    
+        
 # ----------------------
 # Clase para modelo Equipo
 # ----------------------
