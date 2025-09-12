@@ -50,6 +50,9 @@ def upload_image():
 # ----------------------
 # Endpoint para generar PDF
 # ----------------------
+# ----------------------
+# Endpoint para generar PDF
+# ----------------------
 @api_blueprint.route('/imprimir-acta', methods=['POST'])
 def imprimir_acta():
     try:
@@ -58,7 +61,7 @@ def imprimir_acta():
         datos_responsable = datos.get('datos_responsable', {})
         datos_entrega = datos.get('datos_entrega', {})
         lista_activos = datos.get('lista_activos', [])
-        clausula = datos.get('clausula', '')  # Puedes enviar vacío, el boceto tiene cláusula fija
+        # 'clausula' no se usa en la función, pero se puede dejar si es para referencia
         observaciones = datos.get('observaciones', '')
 
         # No se usan firmas visibles en ese boceto, si quieres agregarlas se puede
@@ -68,10 +71,11 @@ def imprimir_acta():
             datos_responsable, datos_entrega, lista_activos, observaciones
         )
 
+        # La clave para que se descargue es 'as_attachment=True'
         return send_file(
             BytesIO(pdf_bytes),
             mimetype='application/pdf',
-            as_attachment=False,
+            as_attachment=True, # Cambiar a True para forzar la descarga
             download_name='asignacion_activos.pdf'
         )
     except Exception as e:
