@@ -206,4 +206,7 @@ def detalle_equipo_por_serie(serie):
     resultados = execute_procedure('SP_EquipoDetallePorSerie', (serie,))
     return resultados
 
-
+"""Retorna la lista de equipos asignados a un responsable específico."""
+def buscar_equipos_por_responsable(responsable):
+    resultados = execute_procedure('SP_EquiposPorResponsable', (responsable,))
+    return resultados
