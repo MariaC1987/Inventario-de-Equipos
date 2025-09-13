@@ -1,7 +1,7 @@
 from reportlab.lib.pagesizes import letter
 from reportlab.lib import colors
 from reportlab.platypus import (
-    SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image, HRFlowable, PageBreak, KeepTogether
+    SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer, Image, HRFlowable, PageBreak
 )
 from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from io import BytesIO
@@ -43,14 +43,23 @@ def generar_pdf_asignacion_activos_tablas(
         logo_path = None
 
     elements = []
+    num_activos = len(lista_activos)
 
     # 1. ENCABEZADO
+# Ajusta estos valores según el tamaño ideal para tu logo dentro del cuadrito
+    logo_width_inch = 1.8  # Aumentado de 1.0 a 1.3
+    logo_height_inch = 1.8 # Aumentado de 1.0 a 1.3
+
     control_data = [[Paragraph("Página 1 de 2", styles['NormalCustom'])], [Paragraph("Código: AF-FR-01", styles['NormalCustom'])], [Paragraph(f"Fecha: {datetime.now().strftime('%d/%m/%Y')}", styles['NormalCustom'])], [Paragraph("Versión: 2", styles['NormalCustom'])]]
     control_table = Table(control_data, colWidths=[page_width * 0.20], style=[('GRID', (0, 0), (-1, -1), 1, colors.black), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (-1, -1), 'CENTER')])
+    
     title_data = [[Paragraph("FORMATO DE ASIGNACIÓN DE RESPONSABLE DE ACTIVO FIJO", styles['CenterTitle'])]]
     title_table = Table(title_data, colWidths=[page_width * 0.55], style=[('VALIGN', (0,0), (-1,-1), 'MIDDLE'), ('ALIGN', (0,0), (-1,-1), 'CENTER'),])
-    logo_data = [[Image(logo_path, width=1.5*inch, height=1.5*inch) if logo_path else ""]]
+    
+    # MODIFICACIÓN: Ajuste del logo con redimensionado proporcional
+    logo_data = [[Image(logo_path, width=logo_width_inch * inch, height=logo_height_inch * inch, kind='proportional') if logo_path else ""]]
     logo_table = Table(logo_data, colWidths=[page_width * 0.25], style=[('VALIGN', (0,0), (-1,-1), 'MIDDLE'), ('ALIGN', (0,0), (-1,-1), 'CENTER'),])
+    
     header_data = [[control_table, title_table, logo_table]]
     header_table = Table(header_data, colWidths=[page_width * 0.20, page_width * 0.55, page_width * 0.25], hAlign='CENTER')
     header_table.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 1, colors.black), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (-1, -1), 'CENTER'),]))
@@ -102,34 +111,47 @@ def generar_pdf_asignacion_activos_tablas(
     tabla_activos_info.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 1, colors.black), ('BACKGROUND', (0, 0), (-1, 0), colors.Color(0.8, 0.8, 0.8)), ('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold')]))
     elements.append(activos_table_title)
     elements.append(tabla_activos_info)
-    elements.append(Spacer(1, 15))
+    # Lógica de salto de página para INFORMACIÓN BÁSICA DE LOS ACTIVOS FIJOS
+    if num_activos >= 9:
+        elements.append(PageBreak())
 
-    # 5. Cláusula de Compromiso
+        
+    # 5. CLAUSULA DE COMPROMISO
+    elements.append(Spacer(1, 15))
     clausula_data_title = [[Paragraph("<b>CLAUSULA DE COMPROMISO</b>", styles['BoxedTitle'])]]
     clausula_table_title = Table(clausula_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
+    elements.append(clausula_table_title)
+
     clausula_text = """
 "Como funcionario del Club Campestre Guaymaral declaro que los Activos Fijos relacionados "con sus correspondientes accesorios" en el presente documento se encuentran en perfecto estado y quedan bajo mi responsabilidad y custodia, por lo cual daré el uso adecuado al desempeño de mis funciones y a la destinación institucional prevista para cada uno de ellos. Dado que la omisión de estas disposiciones son consideradas como falta por el reglamento interno de trabajo, asumo las consecuencias económicas que conlleven a la pérdida o daño de los bienes mencionados si ocurren por mi negligencia o incumplimiento de los instructivos correspondientes, que se constituye en una falta grave que podrá dar lugar a la terminación del contrato de trabajo con justa causa de conformidad con lo establecido en el numeral 6 del literal a del artículo 7 del Decreto Ley 2351 de 1965, y en tal evento autorizo al Club Campestre Guaymaral a efectuar el descuento correspondiente al valor de reposición del bien afectado, deduciendo de mis salarios y prestaciones sociales o eventuales indemnizaciones a mi favor. Me comprometo a informar oportunamente al Área de Activos Fijos sobre cualquier desplazamiento, traslado temporal o definitivo de dichos activos mediante la tramitación de los formatos respectivos y sobre cualquier situación que ponga en inminente riesgo los bienes relacionados. No seré responsable de los deterioros que sufran los Activos Fijos entregados, cuando los mismos provengan de su normal uso u operación."
 """
     clausula_para = Paragraph(clausula_text, styles['ClauseStyle'])
     clausula_table_info = Table([[clausula_para]], colWidths=[page_width], style=[('BOX', (0, 0), (-1, -1), 1, colors.black)])
-    elements.append(clausula_table_title)
     elements.append(clausula_table_info)
     elements.append(Spacer(1, 15))
 
+
+        
     # 6. OBSERVACIONES ADICIONALES
     obs_data_title = [[Paragraph("<b>OBSERVACIONES ADICIONALES</b>", styles['BoxedTitle'])]]
     obs_table_title = Table(obs_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
+    elements.append(obs_table_title)
     obs_para = Paragraph(observaciones, styles['NormalCustom'])
     obs_table_info = Table([[obs_para]], colWidths=[page_width], style=[('BOX', (0, 0), (-1, -1), 1, colors.black)])
-    elements.append(obs_table_title)
     elements.append(obs_table_info)
     elements.append(Spacer(1, 15))
 
-    # Condición para el salto de página
-    if len(lista_activos) == 5:
+    if num_activos == 2:
         elements.append(PageBreak())
-    
-    # 7. Sección de firmas
+
+    if num_activos == 3:
+        elements.append(PageBreak())
+
+    if num_activos == 4:
+        elements.append(PageBreak())
+
+        
+    # 7. SECCIÓN DE FIRMAS
     firmas_table_data = [
         [Spacer(1, 40), "", Spacer(1, 40)],
         [HRFlowable(width=page_width * 0.38, thickness=1, color=colors.black), "", HRFlowable(width=page_width * 0.38, thickness=1, color=colors.black)],
@@ -149,8 +171,11 @@ def generar_pdf_asignacion_activos_tablas(
         ('BOX', (0,0), (-1,-1), 1, colors.black),
     ]))
     elements.append(firmas_table)
-    
-    # 8. Anexo de fotos
+
+    if num_activos == 1:
+        elements.append(PageBreak())
+
+    # 8. ANEXO DE FOTOS
     if lista_activos:
         elements.append(Spacer(1, 15))
         anexo_title_data = [[Paragraph("<b>ANEXO 1: REGISTROS FOTOGRÁFICOS DE LOS ACTIVOS FIJOS ASIGNADOS</b>", styles['BoxedTitle'])]]
@@ -158,7 +183,7 @@ def generar_pdf_asignacion_activos_tablas(
         elements.append(anexo_title_table)
         elements.append(Spacer(1, 15))
         
-        img_width_per_col = (page_width / 3) * 0.9
+        img_width_per_col = (page_width / 3) * 0.8
         rows = [lista_activos[i:i + 3] for i in range(0, len(lista_activos), 3)]
         
         for row_of_photos in rows:
