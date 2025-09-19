@@ -6,7 +6,7 @@ from flask import g, current_app
 # Cargar variables de entorno desde .env
 load_dotenv()
 
-# Cargar configuración desde variables de entorno o configuración Flask si está disponible
+# Cargar configuración desde variables de entorno
 DB_CONFIG = {
     'host': os.getenv('DB_HOST', 'localhost'),
     'user': os.getenv('DB_USER', 'root'),
@@ -15,8 +15,7 @@ DB_CONFIG = {
     'port': int(os.getenv('DB_PORT', 3306))
 }
 
-
-# Crear el pool de conexiones, tamaño configurable
+# Crear el pool de conexiones
 connection_pool = pooling.MySQLConnectionPool(
     pool_name="mypool",
     pool_size=10,
@@ -24,21 +23,58 @@ connection_pool = pooling.MySQLConnectionPool(
 )
 
 def get_connection():
-    """Obtiene una conexión desde el pool de conexiones.
-    Se integra con Flask para mantener la conexión durante la vida de la petición."""
+    """Obtiene una conexión desde el pool de conexiones."""
     if 'db_conn' not in g:
         try:
             g.db_conn = connection_pool.get_connection()
         except Error as e:
-            current_app.logger.error(f"Error de conexión: {e}")
+            if current_app:
+                current_app.logger.error(f"Error de conexión: {e}")
             g.db_conn = None
     return g.db_conn
 
 def close_db(e=None):
     """Cierra la conexión abierta al finalizar la petición."""
     db = g.pop('db_conn', None)
-    if db is not None:
+    if db is not None and db.is_connected():
         db.close()
+
+def get_db():
+    """Obtiene una conexión para su uso directo, similar a get_connection pero sin la 'g'."""
+    return get_connection()
+
+def init_db():
+    """
+    Inicializa la base de datos, asegurando que la tabla 'usuarios' exista.
+    """
+    conn = get_connection()
+    if conn:
+        try:
+            cursor = conn.cursor()
+            # Usamos `CREATE TABLE IF NOT EXISTS` para evitar errores si la tabla ya existe
+            query = """
+                CREATE TABLE IF NOT EXISTS usuarios (
+                    id INT AUTO_INCREMENT PRIMARY KEY,
+                    nombre_usuario VARCHAR(50) NOT NULL UNIQUE,
+                     hashed_password VARCHAR(255) NOT NULL,
+                    correo_recuperacion VARCHAR(255) UNIQUE,
+                    rol VARCHAR(20) NOT NULL DEFAULT 'normal'
+                );
+            """
+            cursor.execute(query)
+            conn.commit()
+            if current_app:
+                current_app.logger.info("Tabla 'usuarios' verificada o creada exitosamente.")
+        except Error as e:
+            if current_app:
+                current_app.logger.error(f"Error al inicializar la base de datos: {e}")
+        finally:
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            close_db()
+    else:
+        if current_app:
+            current_app.logger.error("No se pudo obtener una conexión para inicializar la base de datos.")
 
 def execute_procedure(proc_name, params):
     """Ejecuta procedimiento almacenado y retorna resultados si hay."""
@@ -54,7 +90,9 @@ def execute_procedure(proc_name, params):
             cursor.close()
             return results
         except Error as e:
-            current_app.logger.error(f"Error ejecutando procedimiento {proc_name}: {e}")
+            if current_app:
+                current_app.logger.error(f"Error ejecutando procedimiento {proc_name}: {e}")
+            conn.rollback() # Añadido para revertir cambios en caso de error
         finally:
             close_db()
     return None
@@ -70,7 +108,9 @@ def execute_query(query, params=None):
             cursor.close()
             return True
         except Error as e:
-            current_app.logger.error(f"Error ejecutando query: {e}")
+            if current_app:
+                current_app.logger.error(f"Error ejecutando query: {e}")
+            conn.rollback() # Añadido para revertir cambios
         finally:
             close_db()
     return False

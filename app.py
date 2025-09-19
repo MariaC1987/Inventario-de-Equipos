@@ -1,36 +1,86 @@
-# app.py
-
-from flask import Flask
+from flask import Flask, jsonify, request, current_app
 from flask_cors import CORS
-from db.connection import close_db  # Función para cerrar la conexión a BD al terminar petición
-from routers.API import api_blueprint  # Importar blueprint con todas las rutas del API
+from db.connection import close_db, init_db
+from routers.API import api_blueprint
+from routers.auth_routes import auth_bp
+from flask_jwt_extended import JWTManager
+from flask_mail import Mail
+import os
+from dotenv import load_dotenv
 
+# Carga las variables de entorno del archivo .env
+load_dotenv()
+
+def handle_global_error(error):
+    """Manejador global para errores no capturados en endpoints."""
+    current_app.logger.error(f"Error global no manejado: {str(error)}")
+    response = {
+        "error": "Error interno del servidor",
+        "detalle": str(error),
+        "tipo": type(error).__name__
+    }
+    return jsonify(response), 500
+
+def log_request_info():
+    """Middleware que se ejecuta antes de cada solicitud."""
+    current_app.logger.info(f"Petición: {request.method} {request.path} - IP: {request.remote_addr}")
+
+def log_response_info(response):
+    """Middleware que se ejecuta después de cada respuesta."""
+    current_app.logger.info(f"Respuesta: {response.status}")
+    return response
 
 def create_app():
-    """Función factory que crea y configura la aplicación Flask.
-       Esto permite modularidad, múltiples instancias y mejor mantenimiento."""
-    # Crear instancia principal de Flask
+    """Factory para crear y configurar la app Flask."""
     app = Flask(__name__)
 
-    # Configurar CORS para aceptar peticiones desde cualquier dominio
+    # Configuración de los tokens JWT
+    app.config["JWT_SECRET_KEY"] = os.environ.get('JWT_SECRET_KEY', 'una_clave_jwt_muy_segura_por_defecto')
+    
+    # Configuración de Flask-Mail para el envío de correos
+    app.config['MAIL_SERVER'] = os.environ.get('MAIL_SERVER', 'smtp.gmail.com')
+    app.config['MAIL_PORT'] = int(os.environ.get('MAIL_PORT', 587))
+    app.config['MAIL_USE_TLS'] = os.environ.get('MAIL_USE_TLS', 'True').lower() in ['true', '1', 't']
+    app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
+    app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
+    app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_USERNAME')
+
+    # Inicializa las extensiones
+    JWTManager(app)
+    # Crea una instancia de Mail y la inicializa con la aplicación
+    mail = Mail(app)
+
+    # Permite peticiones CORS desde cualquier origen
     CORS(app)
 
-    # Registrar blueprint 'api' con prefijo '/api'
-    # Todas las rutas definidas en el blueprint se prefijan con '/api'
+    # Registro de los blueprints de rutas
     app.register_blueprint(api_blueprint, url_prefix='/api')
+    app.register_blueprint(auth_bp, url_prefix='/api/auth')
 
-    # Registrar función para cerrar conexión a la base de datos al finalizar cada petición HTTP
+    # Cierra conexión a BD tras cada petición
     app.teardown_appcontext(close_db)
 
-    # Aquí se pueden cargar configuraciones adicionales si fuera necesario
-    # Por ejemplo: app.config.from_object('config.Configuracion')
+    # Manejo global para errores no controlados
+    app.register_error_handler(Exception, handle_global_error)
+
+    # Middleware para logging de peticiones y respuestas
+    app.before_request(log_request_info)
+    app.after_request(log_response_info)
 
     return app
 
-
 if __name__ == '__main__':
-    """Punto de entrada principal si se ejecuta este archivo directamente.
-       Lanza el servidor Flask en modo debug, accesible en todas las interfaces de red,
-       puerto 5000."""
     app = create_app()
+    with app.app_context():
+        init_db()
     app.run(host='0.0.0.0', port=5000, debug=True)
+
+
+
+
+
+
+
+
+
+

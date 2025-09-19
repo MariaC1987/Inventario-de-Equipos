@@ -2,30 +2,33 @@ import os
 from flask import Blueprint, request, jsonify, send_file, current_app
 from io import BytesIO
 from werkzeug.utils import secure_filename
+from flask_jwt_extended import jwt_required, get_jwt_identity
 
 # Importar servicios para equipos e impresión
 from services.impresion_service import generar_pdf_asignacion_activos_tablas
 from services.equipos_service import (
     completar_registro, listar_equipos_activos, detalle_equipo_por_serie,
     mover_equipo, registrar_baja_equipo, guardar_equipo, actualizar_equipo,
-    buscar_equipos_por_responsable  # Nueva función importada
+    buscar_equipos_por_responsable
 )
 
-# Crear el blueprint 'api' para agrupar las rutas del API
+# Definición del blueprint para agrupar rutas de la API
 api_blueprint = Blueprint('api', __name__)
 
-# Carpeta para guardar imágenes subidas
+# Carpeta y extensiones permitidas para subida de imágenes
 UPLOAD_FOLDER = os.path.join('static', 'images')
 ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
 
-
 def allowed_file(filename):
+    """Valida que un archivo tenga extensión permitida para subir."""
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
-
 
 # Endpoint para subir imágenes
 @api_blueprint.route('/upload-image', methods=['POST'])
+@jwt_required()
 def upload_image():
+    """Endpoint para subir una imagen. Requiere token JWT válido.
+    Valida archivo, guarda en carpeta estática y devuelve URL relativa."""
     if 'file' not in request.files:
         return jsonify({"error": "No se encontró el archivo en la solicitud"}), 400
 
@@ -47,10 +50,15 @@ def upload_image():
     url_relativa = f'/{UPLOAD_FOLDER}/{filename}'
     return jsonify({"message": "Archivo cargado exitosamente", "url": url_relativa}), 201
 
-
 # Endpoint para generar PDF
 @api_blueprint.route('/imprimir-acta', methods=['POST'])
+@jwt_required()
 def imprimir_acta():
+    """
+    Endpoint para generar PDF de acta de asignación.
+    Recibe datos JSON con responsable, entrega, activos y observaciones.
+    Devuelve PDF para descarga.
+    """
     try:
         datos = request.json
 
@@ -70,12 +78,14 @@ def imprimir_acta():
             download_name='asignacion_activos.pdf'
         )
     except Exception as e:
-        current_app.logger.error(f"Error generando PDF: {str(e)}")
-        return jsonify({"error": f"Error generando PDF: {str(e)}"}), 500
-
+        current_app.logger.error(f"Error inesperado en /api/imprimir-acta: {str(e)}")
+        raise e
 
 # Clase para modelo Equipo
 class Equipo:
+    """
+    Modelo simple para representar un equipo y sus atributos.
+    """
     def __init__(self, serie, tipo_equipo, marca, modelo, ubicacion, foto_url=None):
         self.serie = serie
         self.tipo_equipo = tipo_equipo
@@ -85,6 +95,7 @@ class Equipo:
         self.foto_url = foto_url
 
     def to_dict(self):
+        """Convierte la instancia a diccionario para JSON."""
         return {
             "serie": self.serie,
             "tipo_equipo": self.tipo_equipo,
@@ -94,11 +105,15 @@ class Equipo:
             "foto_url": self.foto_url
         }
 
-
 # Endpoints para manejo de equipos
 
 @api_blueprint.route('/registrar-rapido', methods=['POST'])
+@jwt_required()
 def registrar_rapido():
+    """
+    Registra un equipo con datos mínimos obligatorios.
+    Recibe JSON con datos del equipo, valida y llama servicio para guardar.
+    """
     try:
         data = request.json
         if not data:
@@ -113,6 +128,7 @@ def registrar_rapido():
             foto_url=data.get('foto_url')
         )
 
+        # Valida que estén los campos mínimos
         if not all([equipo.serie, equipo.tipo_equipo, equipo.marca, equipo.modelo]):
             return jsonify({"error": "Faltan datos obligatorios para el registro rápido"}), 400
 
@@ -122,13 +138,18 @@ def registrar_rapido():
             return jsonify(resultado), 500
 
         return jsonify({"mensaje": "Registro rápido exitoso", "datos": resultado}), 201
-    except Exception as e:
-        print(f"Error en /api/registrar-rapido: {e}")
-        return jsonify({"error": "Error interno del servidor"}), 500
 
+    except Exception as e:
+        current_app.logger.error(f"Error inesperado en /api/registrar-rapido: {str(e)}")
+        raise e
 
 @api_blueprint.route('/registrar-completo', methods=['POST'])
+@jwt_required()
 def registrar_completo():
+    """
+    Registra un equipo con datos detallados.
+    Valida tipo de equipo y estructura de datos recibidos.
+    """
     try:
         data = request.json
         if not data:
@@ -145,35 +166,45 @@ def registrar_completo():
         resultado = completar_registro(tipo_equipo, datos_detallados)
         return jsonify(resultado), 201
     except Exception as e:
-        print(f"Error en /api/registrar-completo: {e}")
+        current_app.logger.error(f"Error en /api/registrar-completo: {str(e)}")
         return jsonify({"error": "Error interno del servidor"}), 500
 
-
 @api_blueprint.route('/equipos', methods=['GET'])
+@jwt_required()
 def get_equipos():
+    """
+    Devuelve la lista de equipos activos.
+    """
     try:
         equipos = listar_equipos_activos()
         return jsonify({"equipos": equipos}), 200
     except Exception as e:
-        print(f"Error en /api/equipos: {e}")
-        return jsonify({"error": "Error al listar equipos activos"}), 500
+        current_app.logger.error(f"Error inesperado en /api/equipos: {str(e)}")
+        raise e
 
-
-@api_blueprint.route('/equipos/<serie>', methods=['GET'])
-def get_equipo(serie):
+@api_blueprint.route('/equipos/responsable', methods=['GET'])
+@jwt_required()
+def get_equipos_por_responsable():
+    """
+    Busca equipos asociado a un responsable pasado como parámetro `responsable`.
+    """
+    responsable = request.args.get('responsable')
+    if not responsable:
+        return jsonify({"error": "Falta parámetro responsable"}), 400
     try:
-        equipo = detalle_equipo_por_serie(serie)
-        if equipo:
-            return jsonify({"equipo": equipo}), 200
-        else:
-            return jsonify({"error": "Equipo no encontrado"}), 404
+        equipos = buscar_equipos_por_responsable(responsable)
+        return jsonify({"equipos": equipos}), 200
     except Exception as e:
-        print(f"Error en /api/equipos/<serie>: {e}")
-        return jsonify({"error": "Error al obtener detalles del equipo"}), 500
-
+        current_app.logger.error(f"Error inesperado en /api/equipos/responsable: {str(e)}")
+        raise e
 
 @api_blueprint.route('/equipos/<serie>', methods=['PUT'])
+@jwt_required()
 def put_equipo(serie):
+    """
+    Actualiza información de un equipo específico identificado por su serie.
+    Espera datos JSON con nueva ubicación, responsable y foto_url.
+    """
     try:
         data = request.json
         nueva_ubicacion = data.get("nueva_ubicacion")
@@ -189,12 +220,16 @@ def put_equipo(serie):
             return jsonify(resultado), 500
         return jsonify(resultado), 200
     except Exception as e:
-        print(f"Error en /api/equipos PUT: {e}")
-        return jsonify({"error": "Error al actualizar equipo"}), 500
-
+        current_app.logger.error(f"Error inesperado en /api/equipos PUT: {str(e)}")
+        raise e
 
 @api_blueprint.route('/equipos/<serie>', methods=['DELETE'])
+@jwt_required()
 def delete_equipo(serie):
+    """
+    Registra la baja de un equipo.
+    Espera JSON con fecha_baja y opcional equipo_reemplazo.
+    """
     try:
         data = request.json
         fecha_baja = data.get("fecha_baja")
@@ -209,21 +244,6 @@ def delete_equipo(serie):
             return jsonify(resultado), 500
         return jsonify(resultado), 200
     except Exception as e:
-        print(f"Error en /api/equipos DELETE: {e}")
+        current_app.logger.error(f"Error en /api/equipos DELETE: {str(e)}")
         return jsonify({"error": "Error al registrar baja del equipo"}), 500
-
-
-# Nuevo endpoint para buscar equipos por responsable
-@api_blueprint.route('/equipos/responsable', methods=['GET'])
-def get_equipos_por_responsable():
-    responsable = request.args.get('responsable')
-    if not responsable:
-        return jsonify({"error": "Falta parámetro responsable"}), 400
-    try:
-        equipos = buscar_equipos_por_responsable(responsable)
-        return jsonify({"equipos": equipos}), 200
-    except Exception as e:
-        print(f"Error en /api/equipos/responsable: {e}")
-        return jsonify({"error": "Error al buscar equipos por responsable"}), 500
-
 #-----------------------------------------------------------------------------------------------------------------------
