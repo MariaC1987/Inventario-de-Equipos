@@ -35,6 +35,18 @@ CREATE TABLE Equipos (
 
 -- ★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆*
 
+-- lo de usuario es mas que todo, por seguridad de la wed, para que pida usuario y contraseña para entrar
+
+CREATE TABLE usuarios (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    nombre_usuario VARCHAR(50) NOT NULL UNIQUE,
+    hashed_password VARCHAR(255) NOT NULL,
+    correo_recuperacion VARCHAR(255) UNIQUE,
+    rol VARCHAR(20) NOT NULL DEFAULT 'normal'
+);
+
+-- ★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆ *★,°*:.☆(￣▽￣)/$:*.°★* 。 (∩^o^)⊃━☆*
+
 -- Tabla PC
 CREATE TABLE PC (
     Observaciones VARCHAR(500) DEFAULT NULL,
