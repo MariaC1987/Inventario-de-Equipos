@@ -117,3 +117,22 @@ def restablecer_contrasena():
         return jsonify({'message': 'Contraseña restablecida exitosamente.'}), 200
     else:
         return jsonify({'error': 'Error al actualizar la contraseña.'}), 500
+    
+@auth_bp.route('/usuario-por-email', methods=['GET'])
+def get_usuario_por_email():
+    """
+    Endpoint para obtener información del usuario por email
+    """
+    email = request.args.get('email')
+    if not email:
+        return jsonify({'error': 'Email requerido'}), 400
+    
+    user = get_user_by_email(email)
+    if user:
+        return jsonify({
+            'nombre_usuario': user.nombre_usuario,
+            'email': user.correo_recuperacion,
+            'id': user.id
+        }), 200
+    else:
+        return jsonify({'error': 'Usuario no encontrado'}), 404

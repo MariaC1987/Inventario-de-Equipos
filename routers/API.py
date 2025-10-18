@@ -23,6 +23,10 @@ def allowed_file(filename):
     """Valida que un archivo tenga extensión permitida para subir."""
     return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
+# ====================================================================
+# ENDPOINTS DE AUTENTICACIÓN Y ARCHIVOS (MANTENER ESTOS)
+# ====================================================================
+
 # Endpoint para subir imágenes
 @api_blueprint.route('/upload-image', methods=['POST'])
 @jwt_required()
@@ -81,7 +85,10 @@ def imprimir_acta():
         current_app.logger.error(f"Error inesperado en /api/imprimir-acta: {str(e)}")
         raise e
 
-# Clase para modelo Equipo
+# ====================================================================
+# CLASE EQUIPO (MANTENER)
+# ====================================================================
+
 class Equipo:
     """
     Modelo simple para representar un equipo y sus atributos.
@@ -105,7 +112,9 @@ class Equipo:
             "foto_url": self.foto_url
         }
 
-# Endpoints para manejo de equipos
+# ====================================================================
+# ENDPOINTS DE EQUIPOS PRINCIPALES (MANTENER ESTOS)
+# ====================================================================
 
 @api_blueprint.route('/registrar-rapido', methods=['POST'])
 @jwt_required()
@@ -246,4 +255,499 @@ def delete_equipo(serie):
     except Exception as e:
         current_app.logger.error(f"Error en /api/equipos DELETE: {str(e)}")
         return jsonify({"error": "Error al registrar baja del equipo"}), 500
-#-----------------------------------------------------------------------------------------------------------------------
+
+# ====================================================================
+# ENDPOINTS NUEVOS PARA EQUIPOS PENDIENTES (CORREGIDOS CON NOMBRES EXACTOS DE TABLAS)
+# ====================================================================
+
+@api_blueprint.route('/equipos-pendientes/estadisticas', methods=['GET'])
+@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
+def obtener_estadisticas_pendientes():
+    """
+    Devuelve estadísticas REALES de equipos pendientes basadas en observaciones en tablas hijas.
+    Usa los nombres exactos de las tablas de tu base de datos.
+    """
+    try:
+        from db.connection import get_connection
+        
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+            
+        cursor = conn.cursor(dictionary=True)
+        
+        # 1. CONTAR EQUIPOS CON OBSERVACIONES (PENDIENTES REALES)
+        cursor.execute("""
+            SELECT COUNT(DISTINCT e.Serie) as total_pendientes
+            FROM Equipos e
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Lector_Codigos l ON e.Serie = l.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
+            LEFT JOIN HUB h ON e.Serie = h.Serie
+            LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
+            LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
+            LEFT JOIN Switch s ON e.Serie = s.Serie
+            LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+            LEFT JOIN Varios v ON e.Serie = v.Serie
+            LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+            WHERE e.Estado = 'ACTIVO'
+            AND (
+                (r.Observaciones IS NOT NULL AND r.Observaciones != '') OR
+                (p.Observaciones IS NOT NULL AND p.Observaciones != '') OR
+                (t.Observaciones IS NOT NULL AND t.Observaciones != '') OR
+                (m.Observaciones IS NOT NULL AND m.Observaciones != '') OR
+                (i.Observaciones IS NOT NULL AND i.Observaciones != '') OR
+                (l.Observaciones IS NOT NULL AND l.Observaciones != '') OR
+                (u.Observaciones IS NOT NULL AND u.Observaciones != '') OR
+                (tel.Observaciones IS NOT NULL AND tel.Observaciones != '') OR
+                (c.Observaciones IS NOT NULL AND c.Observaciones != '') OR
+                (nv.Observaciones IS NOT NULL AND nv.Observaciones != '') OR
+                (h.Observaciones IS NOT NULL AND h.Observaciones != '') OR
+                (rc.Observaciones IS NOT NULL AND rc.Observaciones != '') OR
+                (ri.Observaciones IS NOT NULL AND ri.Observaciones != '') OR
+                (s.Observaciones IS NOT NULL AND s.Observaciones != '') OR
+                (d.Observaciones IS NOT NULL AND d.Observaciones != '') OR
+                (v.Observaciones IS NOT NULL AND v.Observaciones != '') OR
+                (rs.Observaciones IS NOT NULL AND rs.Observaciones != '')
+            )
+        """)
+        total_pendientes = cursor.fetchone()['total_pendientes']
+        
+        # 2. ESTADÍSTICAS DE RESPONSABLE (solo para equipos con observaciones)
+        cursor.execute("""
+            SELECT 
+                COUNT(DISTINCT e.Serie) as con_responsable,
+                (SELECT COUNT(DISTINCT e2.Serie)
+                 FROM Equipos e2
+                 LEFT JOIN Radios r2 ON e2.Serie = r2.Serie
+                 LEFT JOIN PC p2 ON e2.Serie = p2.Serie
+                 LEFT JOIN Tablets t2 ON e2.Serie = t2.Serie
+                 LEFT JOIN Monitor m2 ON e2.Serie = m2.Serie
+                 LEFT JOIN Impresoras i2 ON e2.Serie = i2.Serie
+                 LEFT JOIN Lector_Codigos l2 ON e2.Serie = l2.Serie
+                 LEFT JOIN Ups u2 ON e2.Serie = u2.Serie
+                 LEFT JOIN Telefonos tel2 ON e2.Serie = tel2.Serie
+                 LEFT JOIN Camaras c2 ON e2.Serie = c2.Serie
+                 LEFT JOIN NV_DVR nv2 ON e2.Serie = nv2.Serie
+                 LEFT JOIN HUB h2 ON e2.Serie = h2.Serie
+                 LEFT JOIN Raicecom rc2 ON e2.Serie = rc2.Serie
+                 LEFT JOIN ROUTER_INTERNET ri2 ON e2.Serie = ri2.Serie
+                 LEFT JOIN Switch s2 ON e2.Serie = s2.Serie
+                 LEFT JOIN Decodificadores d2 ON e2.Serie = d2.Serie
+                 LEFT JOIN Varios v2 ON e2.Serie = v2.Serie
+                 LEFT JOIN Radios_Seguridad rs2 ON e2.Serie = rs2.Serie
+                 WHERE e2.Estado = 'ACTIVO'
+                 AND (
+                    (r2.Observaciones IS NOT NULL AND r2.Observaciones != '') OR
+                    (p2.Observaciones IS NOT NULL AND p2.Observaciones != '') OR
+                    (t2.Observaciones IS NOT NULL AND t2.Observaciones != '') OR
+                    (m2.Observaciones IS NOT NULL AND m2.Observaciones != '') OR
+                    (i2.Observaciones IS NOT NULL AND i2.Observaciones != '') OR
+                    (l2.Observaciones IS NOT NULL AND l2.Observaciones != '') OR
+                    (u2.Observaciones IS NOT NULL AND u2.Observaciones != '') OR
+                    (tel2.Observaciones IS NOT NULL AND tel2.Observaciones != '') OR
+                    (c2.Observaciones IS NOT NULL AND c2.Observaciones != '') OR
+                    (nv2.Observaciones IS NOT NULL AND nv2.Observaciones != '') OR
+                    (h2.Observaciones IS NOT NULL AND h2.Observaciones != '') OR
+                    (rc2.Observaciones IS NOT NULL AND rc2.Observaciones != '') OR
+                    (ri2.Observaciones IS NOT NULL AND ri2.Observaciones != '') OR
+                    (s2.Observaciones IS NOT NULL AND s2.Observaciones != '') OR
+                    (d2.Observaciones IS NOT NULL AND d2.Observaciones != '') OR
+                    (v2.Observaciones IS NOT NULL AND v2.Observaciones != '') OR
+                    (rs2.Observaciones IS NOT NULL AND rs2.Observaciones != '')
+                 )
+                 AND (e2.Responsable IS NULL OR e2.Responsable = '' OR e2.Responsable = 'SIN RESPONSABLE')
+                ) as sin_responsable
+            FROM Equipos e
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Lector_Codigos l ON e.Serie = l.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
+            LEFT JOIN HUB h ON e.Serie = h.Serie
+            LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
+            LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
+            LEFT JOIN Switch s ON e.Serie = s.Serie
+            LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+            LEFT JOIN Varios v ON e.Serie = v.Serie
+            LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+            WHERE e.Estado = 'ACTIVO'
+            AND (
+                (r.Observaciones IS NOT NULL AND r.Observaciones != '') OR
+                (p.Observaciones IS NOT NULL AND p.Observaciones != '') OR
+                (t.Observaciones IS NOT NULL AND t.Observaciones != '') OR
+                (m.Observaciones IS NOT NULL AND m.Observaciones != '') OR
+                (i.Observaciones IS NOT NULL AND i.Observaciones != '') OR
+                (l.Observaciones IS NOT NULL AND l.Observaciones != '') OR
+                (u.Observaciones IS NOT NULL AND u.Observaciones != '') OR
+                (tel.Observaciones IS NOT NULL AND tel.Observaciones != '') OR
+                (c.Observaciones IS NOT NULL AND c.Observaciones != '') OR
+                (nv.Observaciones IS NOT NULL AND nv.Observaciones != '') OR
+                (h.Observaciones IS NOT NULL AND h.Observaciones != '') OR
+                (rc.Observaciones IS NOT NULL AND rc.Observaciones != '') OR
+                (ri.Observaciones IS NOT NULL AND ri.Observaciones != '') OR
+                (s.Observaciones IS NOT NULL AND s.Observaciones != '') OR
+                (d.Observaciones IS NOT NULL AND d.Observaciones != '') OR
+                (v.Observaciones IS NOT NULL AND v.Observaciones != '') OR
+                (rs.Observaciones IS NOT NULL AND rs.Observaciones != '')
+            )
+            AND e.Responsable IS NOT NULL 
+            AND e.Responsable != '' 
+            AND e.Responsable != 'SIN RESPONSABLE'
+        """)
+        stats_responsable = cursor.fetchone()
+        
+        # 3. ESTADÍSTICAS DE UBICACIÓN (solo para equipos con observaciones)
+        cursor.execute("""
+            SELECT 
+                COUNT(DISTINCT e.Serie) as con_ubicacion,
+                (SELECT COUNT(DISTINCT e2.Serie)
+                 FROM Equipos e2
+                 LEFT JOIN Radios r2 ON e2.Serie = r2.Serie
+                 LEFT JOIN PC p2 ON e2.Serie = p2.Serie
+                 LEFT JOIN Tablets t2 ON e2.Serie = t2.Serie
+                 LEFT JOIN Monitor m2 ON e2.Serie = m2.Serie
+                 LEFT JOIN Impresoras i2 ON e2.Serie = i2.Serie
+                 LEFT JOIN Lector_Codigos l2 ON e2.Serie = l2.Serie
+                 LEFT JOIN Ups u2 ON e2.Serie = u2.Serie
+                 LEFT JOIN Telefonos tel2 ON e2.Serie = tel2.Serie
+                 LEFT JOIN Camaras c2 ON e2.Serie = c2.Serie
+                 LEFT JOIN NV_DVR nv2 ON e2.Serie = nv2.Serie
+                 LEFT JOIN HUB h2 ON e2.Serie = h2.Serie
+                 LEFT JOIN Raicecom rc2 ON e2.Serie = rc2.Serie
+                 LEFT JOIN ROUTER_INTERNET ri2 ON e2.Serie = ri2.Serie
+                 LEFT JOIN Switch s2 ON e2.Serie = s2.Serie
+                 LEFT JOIN Decodificadores d2 ON e2.Serie = d2.Serie
+                 LEFT JOIN Varios v2 ON e2.Serie = v2.Serie
+                 LEFT JOIN Radios_Seguridad rs2 ON e2.Serie = rs2.Serie
+                 WHERE e2.Estado = 'ACTIVO'
+                 AND (
+                    (r2.Observaciones IS NOT NULL AND r2.Observaciones != '') OR
+                    (p2.Observaciones IS NOT NULL AND p2.Observaciones != '') OR
+                    (t2.Observaciones IS NOT NULL AND t2.Observaciones != '') OR
+                    (m2.Observaciones IS NOT NULL AND m2.Observaciones != '') OR
+                    (i2.Observaciones IS NOT NULL AND i2.Observaciones != '') OR
+                    (l2.Observaciones IS NOT NULL AND l2.Observaciones != '') OR
+                    (u2.Observaciones IS NOT NULL AND u2.Observaciones != '') OR
+                    (tel2.Observaciones IS NOT NULL AND tel2.Observaciones != '') OR
+                    (c2.Observaciones IS NOT NULL AND c2.Observaciones != '') OR
+                    (nv2.Observaciones IS NOT NULL AND nv2.Observaciones != '') OR
+                    (h2.Observaciones IS NOT NULL AND h2.Observaciones != '') OR
+                    (rc2.Observaciones IS NOT NULL AND rc2.Observaciones != '') OR
+                    (ri2.Observaciones IS NOT NULL AND ri2.Observaciones != '') OR
+                    (s2.Observaciones IS NOT NULL AND s2.Observaciones != '') OR
+                    (d2.Observaciones IS NOT NULL AND d2.Observaciones != '') OR
+                    (v2.Observaciones IS NOT NULL AND v2.Observaciones != '') OR
+                    (rs2.Observaciones IS NOT NULL AND rs2.Observaciones != '')
+                 )
+                 AND (e2.Ubicacion IS NULL OR e2.Ubicacion = '' OR e2.Ubicacion = 'SIN UBICACIÓN')
+                ) as sin_ubicacion
+            FROM Equipos e
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Lector_Codigos l ON e.Serie = l.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
+            LEFT JOIN HUB h ON e.Serie = h.Serie
+            LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
+            LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
+            LEFT JOIN Switch s ON e.Serie = s.Serie
+            LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+            LEFT JOIN Varios v ON e.Serie = v.Serie
+            LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+            WHERE e.Estado = 'ACTIVO'
+            AND (
+                (r.Observaciones IS NOT NULL AND r.Observaciones != '') OR
+                (p.Observaciones IS NOT NULL AND p.Observaciones != '') OR
+                (t.Observaciones IS NOT NULL AND t.Observaciones != '') OR
+                (m.Observaciones IS NOT NULL AND m.Observaciones != '') OR
+                (i.Observaciones IS NOT NULL AND i.Observaciones != '') OR
+                (l.Observaciones IS NOT NULL AND l.Observaciones != '') OR
+                (u.Observaciones IS NOT NULL AND u.Observaciones != '') OR
+                (tel.Observaciones IS NOT NULL AND tel.Observaciones != '') OR
+                (c.Observaciones IS NOT NULL AND c.Observaciones != '') OR
+                (nv.Observaciones IS NOT NULL AND nv.Observaciones != '') OR
+                (h.Observaciones IS NOT NULL AND h.Observaciones != '') OR
+                (rc.Observaciones IS NOT NULL AND rc.Observaciones != '') OR
+                (ri.Observaciones IS NOT NULL AND ri.Observaciones != '') OR
+                (s.Observaciones IS NOT NULL AND s.Observaciones != '') OR
+                (d.Observaciones IS NOT NULL AND d.Observaciones != '') OR
+                (v.Observaciones IS NOT NULL AND v.Observaciones != '') OR
+                (rs.Observaciones IS NOT NULL AND rs.Observaciones != '')
+            )
+            AND e.Ubicacion IS NOT NULL 
+            AND e.Ubicacion != '' 
+            AND e.Ubicacion != 'SIN UBICACIÓN'
+        """)
+        stats_ubicacion = cursor.fetchone()
+        
+        # 4. ESTADÍSTICAS DE INFORMACIÓN COMPLETA (solo para equipos con observaciones)
+        cursor.execute("""
+            SELECT 
+                COUNT(DISTINCT e.Serie) as completas,
+                (SELECT COUNT(DISTINCT e2.Serie)
+                 FROM Equipos e2
+                 LEFT JOIN Radios r2 ON e2.Serie = r2.Serie
+                 LEFT JOIN PC p2 ON e2.Serie = p2.Serie
+                 LEFT JOIN Tablets t2 ON e2.Serie = t2.Serie
+                 LEFT JOIN Monitor m2 ON e2.Serie = m2.Serie
+                 LEFT JOIN Impresoras i2 ON e2.Serie = i2.Serie
+                 LEFT JOIN Lector_Codigos l2 ON e2.Serie = l2.Serie
+                 LEFT JOIN Ups u2 ON e2.Serie = u2.Serie
+                 LEFT JOIN Telefonos tel2 ON e2.Serie = tel2.Serie
+                 LEFT JOIN Camaras c2 ON e2.Serie = c2.Serie
+                 LEFT JOIN NV_DVR nv2 ON e2.Serie = nv2.Serie
+                 LEFT JOIN HUB h2 ON e2.Serie = h2.Serie
+                 LEFT JOIN Raicecom rc2 ON e2.Serie = rc2.Serie
+                 LEFT JOIN ROUTER_INTERNET ri2 ON e2.Serie = ri2.Serie
+                 LEFT JOIN Switch s2 ON e2.Serie = s2.Serie
+                 LEFT JOIN Decodificadores d2 ON e2.Serie = d2.Serie
+                 LEFT JOIN Varios v2 ON e2.Serie = v2.Serie
+                 LEFT JOIN Radios_Seguridad rs2 ON e2.Serie = rs2.Serie
+                 WHERE e2.Estado = 'ACTIVO'
+                 AND (
+                    (r2.Observaciones IS NOT NULL AND r2.Observaciones != '') OR
+                    (p2.Observaciones IS NOT NULL AND p2.Observaciones != '') OR
+                    (t2.Observaciones IS NOT NULL AND t2.Observaciones != '') OR
+                    (m2.Observaciones IS NOT NULL AND m2.Observaciones != '') OR
+                    (i2.Observaciones IS NOT NULL AND i2.Observaciones != '') OR
+                    (l2.Observaciones IS NOT NULL AND l2.Observaciones != '') OR
+                    (u2.Observaciones IS NOT NULL AND u2.Observaciones != '') OR
+                    (tel2.Observaciones IS NOT NULL AND tel2.Observaciones != '') OR
+                    (c2.Observaciones IS NOT NULL AND c2.Observaciones != '') OR
+                    (nv2.Observaciones IS NOT NULL AND nv2.Observaciones != '') OR
+                    (h2.Observaciones IS NOT NULL AND h2.Observaciones != '') OR
+                    (rc2.Observaciones IS NOT NULL AND rc2.Observaciones != '') OR
+                    (ri2.Observaciones IS NOT NULL AND ri2.Observaciones != '') OR
+                    (s2.Observaciones IS NOT NULL AND s2.Observaciones != '') OR
+                    (d2.Observaciones IS NOT NULL AND d2.Observaciones != '') OR
+                    (v2.Observaciones IS NOT NULL AND v2.Observaciones != '') OR
+                    (rs2.Observaciones IS NOT NULL AND rs2.Observaciones != '')
+                 )
+                 AND e2.Estado_Registro = 'BORRADOR'
+                ) as incompletas
+            FROM Equipos e
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Lector_Codigos l ON e.Serie = l.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
+            LEFT JOIN HUB h ON e.Serie = h.Serie
+            LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
+            LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
+            LEFT JOIN Switch s ON e.Serie = s.Serie
+            LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+            LEFT JOIN Varios v ON e.Serie = v.Serie
+            LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+            WHERE e.Estado = 'ACTIVO'
+            AND (
+                (r.Observaciones IS NOT NULL AND r.Observaciones != '') OR
+                (p.Observaciones IS NOT NULL AND p.Observaciones != '') OR
+                (t.Observaciones IS NOT NULL AND t.Observaciones != '') OR
+                (m.Observaciones IS NOT NULL AND m.Observaciones != '') OR
+                (i.Observaciones IS NOT NULL AND i.Observaciones != '') OR
+                (l.Observaciones IS NOT NULL AND l.Observaciones != '') OR
+                (u.Observaciones IS NOT NULL AND u.Observaciones != '') OR
+                (tel.Observaciones IS NOT NULL AND tel.Observaciones != '') OR
+                (c.Observaciones IS NOT NULL AND c.Observaciones != '') OR
+                (nv.Observaciones IS NOT NULL AND nv.Observaciones != '') OR
+                (h.Observaciones IS NOT NULL AND h.Observaciones != '') OR
+                (rc.Observaciones IS NOT NULL AND rc.Observaciones != '') OR
+                (ri.Observaciones IS NOT NULL AND ri.Observaciones != '') OR
+                (s.Observaciones IS NOT NULL AND s.Observaciones != '') OR
+                (d.Observaciones IS NOT NULL AND d.Observaciones != '') OR
+                (v.Observaciones IS NOT NULL AND v.Observaciones != '') OR
+                (rs.Observaciones IS NOT NULL AND rs.Observaciones != '')
+            )
+            AND e.Estado_Registro = 'COMPLETO'
+        """)
+        stats_info = cursor.fetchone()
+        
+        cursor.close()
+        conn.close()
+        
+        # Estructurar respuesta
+        estadisticas = {
+            "total_pendientes": total_pendientes,
+            "con_responsable": stats_responsable['con_responsable'] if stats_responsable else 0,
+            "sin_responsable": stats_responsable['sin_responsable'] if stats_responsable else 0,
+            "con_ubicacion": stats_ubicacion['con_ubicacion'] if stats_ubicacion else 0,
+            "sin_ubicacion": stats_ubicacion['sin_ubicacion'] if stats_ubicacion else 0,
+            "completas": stats_info['completas'] if stats_info else 0,
+            "incompletas": stats_info['incompletas'] if stats_info else 0
+        }
+        
+        return jsonify(estadisticas), 200
+        
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/equipos-pendientes/estadisticas: {str(e)}")
+        return jsonify({"error": f"Error al obtener estadísticas: {str(e)}"}), 500
+
+
+
+
+@api_blueprint.route('/equipos-pendientes', methods=['GET'])
+@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
+def obtener_equipos_pendientes():
+    """
+    Devuelve lista REAL de equipos con observaciones en tablas hijas (pendientes reales).
+    """
+    try:
+        from db.connection import get_connection
+        
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+            
+        cursor = conn.cursor(dictionary=True)
+        
+        # CONSULTA DEFINITIVA - SOLO LAS 7 TABLAS QUE REALMENTE TIENEN NOVEDAD
+        cursor.execute("""
+            SELECT 
+                e.Serie,
+                e.Tipo_Equipo,
+                e.Placa,
+                e.Responsable,
+                e.Ubicacion,
+                e.Estado_Registro,
+                COALESCE(
+                    r.Observaciones, 
+                    p.Observaciones, 
+                    t.Observaciones, 
+                    m.Observaciones, 
+                    i.Observaciones, 
+                    l.Observaciones,
+                    u.Observaciones,
+                    tel.Observaciones,
+                    c.Observaciones,
+                    nv.Observaciones,
+                    h.Observaciones,
+                    rc.Observaciones,
+                    ri.Observaciones,
+                    s.Observaciones,
+                    d.Observaciones,
+                    v.Observaciones,
+                    rs.Observaciones
+                ) as Observaciones,
+                COALESCE(
+                    r.Novedad, 
+                    p.Novedad, 
+                    m.Novedad, 
+                    i.Novedad, 
+                    u.Novedad,
+                    c.Novedad,
+                    nv.Novedad,
+                    NULL
+                ) as Novedad
+            FROM Equipos e
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Lector_Codigos l ON e.Serie = l.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
+            LEFT JOIN HUB h ON e.Serie = h.Serie
+            LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
+            LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
+            LEFT JOIN Switch s ON e.Serie = s.Serie
+            LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+            LEFT JOIN Varios v ON e.Serie = v.Serie
+            LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+            WHERE e.Estado = 'ACTIVO'
+            AND (
+                (r.Observaciones IS NOT NULL AND r.Observaciones != '') OR
+                (p.Observaciones IS NOT NULL AND p.Observaciones != '') OR
+                (t.Observaciones IS NOT NULL AND t.Observaciones != '') OR
+                (m.Observaciones IS NOT NULL AND m.Observaciones != '') OR
+                (i.Observaciones IS NOT NULL AND i.Observaciones != '') OR
+                (l.Observaciones IS NOT NULL AND l.Observaciones != '') OR
+                (u.Observaciones IS NOT NULL AND u.Observaciones != '') OR
+                (tel.Observaciones IS NOT NULL AND tel.Observaciones != '') OR
+                (c.Observaciones IS NOT NULL AND c.Observaciones != '') OR
+                (nv.Observaciones IS NOT NULL AND nv.Observaciones != '') OR
+                (h.Observaciones IS NOT NULL AND h.Observaciones != '') OR
+                (rc.Observaciones IS NOT NULL AND rc.Observaciones != '') OR
+                (ri.Observaciones IS NOT NULL AND ri.Observaciones != '') OR
+                (s.Observaciones IS NOT NULL AND s.Observaciones != '') OR
+                (d.Observaciones IS NOT NULL AND d.Observaciones != '') OR
+                (v.Observaciones IS NOT NULL AND v.Observaciones != '') OR
+                (rs.Observaciones IS NOT NULL AND rs.Observaciones != '')
+            )
+            ORDER BY e.Tipo_Equipo, e.Serie
+        """)
+        
+        equipos_db = cursor.fetchall()
+        cursor.close()
+        conn.close()
+        
+        # Procesar resultados para el frontend
+        equipos = []
+        for equipo in equipos_db:
+            # Determinar tipo de pendiente basado en observaciones
+            observaciones = equipo['Observaciones'] or ''
+            novedad = equipo['Novedad'] or ''
+            
+            # Clasificar el tipo de pendiente
+            tipo_pendiente = "Pendiente por REVISAR"  # Por defecto
+            
+            if any(word in observaciones.lower() for word in ['instalar', 'zeva', 'configurar']):
+                tipo_pendiente = "Pendiente por INSTALAR"
+            elif any(word in observaciones.lower() for word in ['mantenimiento', 'funcionando', 'reparar', 'correctamente']):
+                tipo_pendiente = "Pendiente por MANTENIMIENTO"
+            elif any(word in observaciones.lower() for word in ['baja', 'reemplazo', 'sustituir']):
+                tipo_pendiente = "Pendiente por BAJA/REEMPLAZO"
+            
+            # Crear objeto para frontend
+            equipo_frontend = {
+                "serie": equipo['Serie'],
+                "tipo_equipo": equipo['Tipo_Equipo'] or "EQUIPO",
+                "placa": equipo['Placa'] or "No asignada",
+                "responsable": equipo['Responsable'] or "No asignado",
+                "ubicacion": equipo['Ubicacion'] or "No asignada",
+                "estado_registro": equipo['Estado_Registro'] or "BORRADOR",
+                "observaciones": observaciones,
+                "novedad": novedad,
+                "tipo_pendiente": tipo_pendiente
+            }
+            equipos.append(equipo_frontend)
+        
+        return jsonify(equipos), 200
+        
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/equipos-pendientes: {str(e)}")
+        return jsonify({"error": f"Error al obtener equipos pendientes: {str(e)}"}), 500
+
+
+
+
+# ====================================================================
+# EXPORT DEL BLUEPRINT (MANTENER)
+# ====================================================================
+
+# No es necesario exportar nada más, Flask maneja el blueprint

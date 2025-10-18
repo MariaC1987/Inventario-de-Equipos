@@ -33,11 +33,31 @@ def get_connection():
             g.db_conn = None
     return g.db_conn
 
+
+
 def close_db(e=None):
-    """Cierra la conexión abierta al finalizar la petición."""
-    db = g.pop('db_conn', None)
-    if db is not None and db.is_connected():
-        db.close()
+    """Cierra la conexión a la base de datos de forma segura."""
+    db = g.pop('db', None)
+    
+    if db is not None:
+        try:
+            # Verificar si la conexión sigue activa antes de cerrar
+            if hasattr(db, 'is_connected') and callable(getattr(db, 'is_connected')):
+                if db.is_connected():
+                    db.close()
+            else:
+                # Si no tiene el método is_connected, simplemente cerrar
+                db.close()
+        except Exception as ex:
+            # Log del error pero no romper la aplicación
+            current_app.logger.error(f"Error al cerrar conexión de BD: {str(ex)}")
+            # Intentar cerrar de todas formas
+            try:
+                db.close()
+            except:
+                pass  # Ignorar cualquier error al cerrar
+
+
 
 def get_db():
     """Obtiene una conexión para su uso directo, similar a get_connection pero sin la 'g'."""
