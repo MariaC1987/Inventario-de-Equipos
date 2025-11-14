@@ -60,7 +60,7 @@ def create_app():
     # Cierra conexión a BD tras cada petición
     app.teardown_appcontext(close_db)
 
-    # Manejo global para errores no controlados
+     # Manejo global para errores no controlados
     app.register_error_handler(Exception, handle_global_error)
 
     # Middleware para logging de peticiones y respuestas

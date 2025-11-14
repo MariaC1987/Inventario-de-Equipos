@@ -9,6 +9,10 @@ from datetime import datetime
 import os
 from PIL import Image as PilImage
 from reportlab.lib.units import inch
+import requests
+import tempfile
+import base64
+
 
 def generar_pdf_asignacion_activos_tablas(
     datos_responsable, datos_entrega, lista_activos,
@@ -16,8 +20,10 @@ def generar_pdf_asignacion_activos_tablas(
 ):
     """
     Genera un documento PDF para la asignación de activos fijos,
-    siguiendo la estructura de la plantilla de Word.
+    ahora con soporte mejorado para imágenes base64.
     """
+    # ✅ MANTENER LA IMPORTACIÓN GLOBAL DE BytesIO
+    from io import BytesIO
     buffer = BytesIO()
 
     doc = SimpleDocTemplate(
@@ -45,10 +51,9 @@ def generar_pdf_asignacion_activos_tablas(
     elements = []
     num_activos = len(lista_activos)
 
-    # 1. ENCABEZADO
-# Ajusta estos valores según el tamaño ideal para tu logo dentro del cuadrito
-    logo_width_inch = 1.8  # Aumentado de 1.0 a 1.3
-    logo_height_inch = 1.8 # Aumentado de 1.0 a 1.3
+    # 1. ENCABEZADO (mantener igual)
+    logo_width_inch = 1.8
+    logo_height_inch = 1.8
 
     control_data = [[Paragraph("Página 1 de 2", styles['NormalCustom'])], [Paragraph("Código: AF-FR-01", styles['NormalCustom'])], [Paragraph(f"Fecha: {datetime.now().strftime('%d/%m/%Y')}", styles['NormalCustom'])], [Paragraph("Versión: 2", styles['NormalCustom'])]]
     control_table = Table(control_data, colWidths=[page_width * 0.20], style=[('GRID', (0, 0), (-1, -1), 1, colors.black), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (-1, -1), 'CENTER')])
@@ -56,7 +61,7 @@ def generar_pdf_asignacion_activos_tablas(
     title_data = [[Paragraph("FORMATO DE ASIGNACIÓN DE RESPONSABLE DE ACTIVO FIJO", styles['CenterTitle'])]]
     title_table = Table(title_data, colWidths=[page_width * 0.55], style=[('VALIGN', (0,0), (-1,-1), 'MIDDLE'), ('ALIGN', (0,0), (-1,-1), 'CENTER'),])
     
-    # MODIFICACIÓN: Ajuste del logo con redimensionado proporcional
+    # Logo
     logo_data = [[Image(logo_path, width=logo_width_inch * inch, height=logo_height_inch * inch, kind='proportional') if logo_path else ""]]
     logo_table = Table(logo_data, colWidths=[page_width * 0.25], style=[('VALIGN', (0,0), (-1,-1), 'MIDDLE'), ('ALIGN', (0,0), (-1,-1), 'CENTER'),])
     
@@ -66,7 +71,7 @@ def generar_pdf_asignacion_activos_tablas(
     elements.append(header_table)
     elements.append(Spacer(1, 15))
 
-    # 2. INFORMACIÓN DEL RESPONSABLE
+    # 2. INFORMACIÓN DEL RESPONSABLE (mantener igual)
     responsable_data = [[Paragraph("<b>INFORMACION DEL RESPONSABLE</b>", styles['BoxedTitle'])]]
     responsable_table_title = Table(responsable_data, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
     responsable_info = [
@@ -81,7 +86,7 @@ def generar_pdf_asignacion_activos_tablas(
     elements.append(responsable_table_info)
     elements.append(Spacer(1, 15))
 
-    # 3. INFORMACIÓN DE LA ENTREGA
+    # 3. INFORMACIÓN DE LA ENTREGA (mantener igual)
     entrega_data_title = [[Paragraph("<b>INFORMACION DE LA ENTREGA</b>", styles['BoxedTitle'])]]
     entrega_table_title = Table(entrega_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
     entrega_info = [
@@ -94,7 +99,7 @@ def generar_pdf_asignacion_activos_tablas(
     elements.append(entrega_table_info)
     elements.append(Spacer(1, 15))
 
-    # 4. INFORMACIÓN BÁSICA DE LOS ACTIVOS FIJOS
+    # 4. INFORMACIÓN BÁSICA DE LOS ACTIVOS FIJOS (mantener igual)
     activos_data_title = [[Paragraph("<b>INFORMACIÓN BASICA DE LOS ACTIVOS FIJOS</b>", styles['BoxedTitle'])]]
     activos_table_title = Table(activos_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
     activos_data = [['  PLACA   ', '  DESCRIPCION  ', '  MARCA  ', '  MODELO  ', '  SERIE  ', '  ESTADO  ']]
@@ -111,12 +116,8 @@ def generar_pdf_asignacion_activos_tablas(
     tabla_activos_info.setStyle(TableStyle([('GRID', (0, 0), (-1, -1), 1, colors.black), ('BACKGROUND', (0, 0), (-1, 0), colors.Color(0.8, 0.8, 0.8)), ('ALIGN', (0, 0), (-1, -1), 'CENTER'), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold')]))
     elements.append(activos_table_title)
     elements.append(tabla_activos_info)
-    # Lógica de salto de página para INFORMACIÓN BÁSICA DE LOS ACTIVOS FIJOS
-    if num_activos >= 9:
-        elements.append(PageBreak())
 
-        
-    # 5. CLAUSULA DE COMPROMISO
+    # 5. CLAUSULA DE COMPROMISO (mantener igual)
     elements.append(Spacer(1, 15))
     clausula_data_title = [[Paragraph("<b>CLAUSULA DE COMPROMISO</b>", styles['BoxedTitle'])]]
     clausula_table_title = Table(clausula_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
@@ -130,9 +131,7 @@ def generar_pdf_asignacion_activos_tablas(
     elements.append(clausula_table_info)
     elements.append(Spacer(1, 15))
 
-
-        
-    # 6. OBSERVACIONES ADICIONALES
+    # 6. OBSERVACIONES ADICIONALES (mantener igual)
     obs_data_title = [[Paragraph("<b>OBSERVACIONES ADICIONALES</b>", styles['BoxedTitle'])]]
     obs_table_title = Table(obs_data_title, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
     elements.append(obs_table_title)
@@ -141,17 +140,11 @@ def generar_pdf_asignacion_activos_tablas(
     elements.append(obs_table_info)
     elements.append(Spacer(1, 15))
 
-    if num_activos == 2:
+    # Saltos de página según cantidad de equipos
+    if num_activos <= 5:
         elements.append(PageBreak())
 
-    if num_activos == 3:
-        elements.append(PageBreak())
-
-    if num_activos == 4:
-        elements.append(PageBreak())
-
-        
-    # 7. SECCIÓN DE FIRMAS
+    # 7. SECCIÓN DE FIRMAS (mantener igual)
     firmas_table_data = [
         [Spacer(1, 40), "", Spacer(1, 40)],
         [HRFlowable(width=page_width * 0.38, thickness=1, color=colors.black), "", HRFlowable(width=page_width * 0.38, thickness=1, color=colors.black)],
@@ -172,41 +165,198 @@ def generar_pdf_asignacion_activos_tablas(
     ]))
     elements.append(firmas_table)
 
-    if num_activos == 1:
-        elements.append(PageBreak())
-
-    # 8. ANEXO DE FOTOS
+    # 8. ANEXO DE FOTOS - ✅ VERSIÓN CORREGIDA SIN CONFLICTOS DE NOMBRES
     if lista_activos:
         elements.append(Spacer(1, 15))
         anexo_title_data = [[Paragraph("<b>ANEXO 1: REGISTROS FOTOGRÁFICOS DE LOS ACTIVOS FIJOS ASIGNADOS</b>", styles['BoxedTitle'])]]
         anexo_title_table = Table(anexo_title_data, colWidths=[page_width], style=[('BOX', (0,0), (-1,-1), 1, colors.black), ('BACKGROUND', (0,0), (-1,-1), colors.Color(0.7, 0.7, 0.7))])
         elements.append(anexo_title_table)
         elements.append(Spacer(1, 15))
-        
+    
         img_width_per_col = (page_width / 3) * 0.8
         rows = [lista_activos[i:i + 3] for i in range(0, len(lista_activos), 3)]
-        
+    
         for row_of_photos in rows:
             row_data = []
             for activo in row_of_photos:
+                # ✅ PRIORIZAR FOTO_BASE64 SOBRE FOTO_URL
+                foto_base64 = activo.get('foto_base64', '')
                 foto_url = activo.get('foto_url', '')
-                img_element = Paragraph("<b>(Aquí va la imagen)</b>", styles['CenteredImageCaption'])
-                if foto_url:
-                    foto_path = os.path.normpath(os.path.join(base_path, "..", foto_url.lstrip("/").replace("/", os.sep)))
-                    if os.path.exists(foto_path):
-                        try:
-                            with PilImage.open(foto_path) as img:
-                                original_width, original_height = img.size
-                            ratio = img_width_per_col / original_width
-                            new_width = original_width * ratio
-                            new_height = original_height * ratio
-                            img_element = Image(foto_path, width=new_width, height=new_height, hAlign='CENTER')
-                        except Exception:
-                            pass
-                cell_content = [
-                    img_element,
-                    Paragraph(f"<b>Descripción:</b> {activo.get('descripcion', 'N/A')} - <b>Placa:</b> {activo.get('placa', 'N/A')}", styles['CenteredImageCaption'])
-                ]
+            
+                print(f"🔍 Procesando imagen para equipo {activo.get('placa')}:")
+                print(f"   - Base64: {'SÍ' if foto_base64 else 'NO'}")
+                print(f"   - URL: {foto_url}")
+            
+                img_element = None
+                caption = f"<b>Descripción:</b> {activo.get('descripcion', 'N/A')} - <b>Placa:</b> {activo.get('placa', 'N/A')}"
+            
+                # ✅ PRIMERO INTENTAR CON BASE64 (PRIORIDAD) - SIN ARCHIVOS TEMPORALES
+                if foto_base64 and foto_base64 not in ['null', 'undefined', '']:
+                    try:
+                        print(f"✅ Procesando imagen Base64 para {activo.get('placa')}")
+                        
+                        # Extraer datos base64
+                        if ',' in foto_base64:
+                            header, data = foto_base64.split(',', 1)
+                        else:
+                            data = foto_base64
+                            
+                        image_data = base64.b64decode(data)
+                        
+                        # ✅ USAR BytesIO CON NOMBRE DIFERENTE (img_buffer)
+                        img_buffer = BytesIO(image_data)
+                        
+                        # Procesar imagen con PIL para obtener dimensiones
+                        with PilImage.open(img_buffer) as img:
+                            original_width, original_height = img.size
+                        
+                        # Resetear buffer para usarlo en ReportLab
+                        img_buffer.seek(0)
+                        
+                        ratio = img_width_per_col / original_width
+                        new_height = original_height * ratio
+                        
+                        max_height = 1.5 * inch
+                        if new_height > max_height:
+                            ratio = max_height / original_height
+                            img_width_per_col_adj = original_width * ratio
+                            img_element = Image(img_buffer, width=img_width_per_col_adj, height=max_height, hAlign='CENTER')
+                        else:
+                            img_element = Image(img_buffer, width=img_width_per_col, height=new_height, hAlign='CENTER')
+                        
+                        print(f"✅ Imagen Base64 procesada correctamente para {activo.get('placa')}")
+                        
+                    except Exception as base64_error:
+                        print(f"❌ Error procesando Base64 para {activo.get('placa')}: {base64_error}")
+                        img_element = Paragraph("<b>(Error procesando imagen)</b>", styles['CenteredImageCaption'])
+                
+                # ✅ SI NO HAY BASE64, INTENTAR CON FOTO_URL
+                elif foto_url and foto_url not in ['null', 'undefined', '']:
+                    try:
+                        if foto_url.startswith('blob:'):
+                            print(f"⚠️ URL blob no soportada: {foto_url}")
+                            img_element = Paragraph("<b>(Imagen en navegador - no accesible)</b>", styles['CenteredImageCaption'])
+                        
+                        elif foto_url.startswith('data:image/'):
+                            # Procesar base64 desde foto_url
+                            print(f"✅ Procesando imagen Base64 desde foto_url")
+                            try:
+                                if ',' in foto_url:
+                                    header, data = foto_url.split(',', 1)
+                                else:
+                                    data = foto_url
+                                    
+                                image_data = base64.b64decode(data)
+                                
+                                # ✅ USAR BytesIO CON NOMBRE DIFERENTE
+                                img_buffer = BytesIO(image_data)
+                                
+                                with PilImage.open(img_buffer) as img:
+                                    original_width, original_height = img.size
+                                
+                                img_buffer.seek(0)
+                                
+                                ratio = img_width_per_col / original_width
+                                new_height = original_height * ratio
+                                
+                                max_height = 1.5 * inch
+                                if new_height > max_height:
+                                    ratio = max_height / original_height
+                                    img_width_per_col_adj = original_width * ratio
+                                    img_element = Image(img_buffer, width=img_width_per_col_adj, height=max_height, hAlign='CENTER')
+                                else:
+                                    img_element = Image(img_buffer, width=img_width_per_col, height=new_height, hAlign='CENTER')
+                                
+                                print(f"✅ Imagen Base64 procesada correctamente desde foto_url")
+                                
+                            except Exception as base64_error:
+                                print(f"❌ Error procesando Base64 desde foto_url: {base64_error}")
+                                img_element = Paragraph("<b>(Error procesando imagen)</b>", styles['CenteredImageCaption'])
+                        
+                        elif foto_url.startswith('http'):
+                            print(f"🌐 Descargando imagen de URL: {foto_url}")
+                            try:
+                                response = requests.get(foto_url, timeout=10)
+                                if response.status_code == 200:
+                                    # ✅ USAR BytesIO CON NOMBRE DIFERENTE
+                                    img_buffer = BytesIO(response.content)
+                                    
+                                    with PilImage.open(img_buffer) as img:
+                                        original_width, original_height = img.size
+                                    
+                                    img_buffer.seek(0)
+                                    
+                                    ratio = img_width_per_col / original_width
+                                    new_height = original_height * ratio
+                                    
+                                    max_height = 1.5 * inch
+                                    if new_height > max_height:
+                                        ratio = max_height / original_height
+                                        img_width_per_col_adj = original_width * ratio
+                                        img_element = Image(img_buffer, width=img_width_per_col_adj, height=max_height, hAlign='CENTER')
+                                    else:
+                                        img_element = Image(img_buffer, width=img_width_per_col, height=new_height, hAlign='CENTER')
+                                    
+                                    print(f"✅ Imagen descargada y procesada correctamente")
+                                else:
+                                    raise Exception(f"Error HTTP {response.status_code}")
+                                    
+                            except Exception as download_error:
+                                print(f"❌ Error descargando imagen: {download_error}")
+                                img_element = Paragraph("<b>(Error descargando imagen)</b>", styles['CenteredImageCaption'])
+                        
+                        elif foto_url.startswith('/') or 'static' in foto_url:
+                            base_path = os.path.dirname(os.path.abspath(__file__))
+                            
+                            if foto_url.startswith('/static/'):
+                                foto_path = os.path.normpath(os.path.join(base_path, "..", foto_url.lstrip("/")))
+                            elif foto_url.startswith('/'):
+                                foto_path = os.path.normpath(os.path.join(base_path, "..", foto_url.lstrip("/")))
+                            else:
+                                foto_path = os.path.normpath(os.path.join(base_path, "..", "static", "images", foto_url))
+                            
+                            print(f"🗺️ Buscando imagen en: {foto_path}")
+                            
+                            if os.path.exists(foto_path):
+                                print(f"✅ Imagen local encontrada: {foto_path}")
+                                
+                                with PilImage.open(foto_path) as img:
+                                    original_width, original_height = img.size
+                                
+                                ratio = img_width_per_col / original_width
+                                new_height = original_height * ratio
+                                
+                                max_height = 1.5 * inch
+                                if new_height > max_height:
+                                    ratio = max_height / original_height
+                                    img_width_per_col_adj = original_width * ratio
+                                    img_element = Image(foto_path, width=img_width_per_col_adj, height=max_height, hAlign='CENTER')
+                                else:
+                                    img_element = Image(foto_path, width=img_width_per_col, height=new_height, hAlign='CENTER')
+                                
+                                print(f"📐 Dimensiones: {original_width}x{original_height} -> {img_element.drawWidth}x{img_element.drawHeight}")
+                            else:
+                                print(f"❌ Imagen NO encontrada en: {foto_path}")
+                                img_element = Paragraph("<b>(Imagen no encontrada)</b>", styles['CenteredImageCaption'])
+                        
+                        else:
+                            print(f"⚠️ Formato de URL no soportado: {foto_url}")
+                            img_element = Paragraph("<b>(Formato no soportado)</b>", styles['CenteredImageCaption'])
+                            
+                    except Exception as e:
+                        print(f"❌ Error general procesando foto_url: {str(e)}")
+                        img_element = Paragraph("<b>(Error cargando imagen)</b>", styles['CenteredImageCaption'])
+                else:
+                    print(f"📭 Sin imagen para {activo.get('placa')}")
+                    img_element = Paragraph("<b>(Sin imagen)</b>", styles['CenteredImageCaption'])
+            
+                # Crear celda con imagen o texto alternativo
+                cell_content = []
+                if img_element:
+                    cell_content.append(img_element)
+            
+                cell_content.append(Paragraph(caption, styles['CenteredImageCaption']))
+            
                 inner_table = Table([[c] for c in cell_content], colWidths=[img_width_per_col], style=[
                     ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
                     ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
@@ -217,9 +367,11 @@ def generar_pdf_asignacion_activos_tablas(
                     ('BOTTOMPADDING', (0,0), (-1,-1), 5),
                 ])
                 row_data.append(inner_table)
-            
+        
+            # Completar fila si hay menos de 3 elementos
             while len(row_data) < 3:
-                empty_cell = Table([[Spacer(1,1)]], colWidths=[img_width_per_col], style=[('BOX', (0, 0), (-1, -1), 1, colors.black)])
+                empty_cell = Table([[Paragraph("", styles['NormalCustom'])]], colWidths=[img_width_per_col], 
+                             style=[('BOX', (0, 0), (-1, -1), 1, colors.black)])
                 row_data.append(empty_cell)
 
             row_table = Table([row_data], colWidths=[page_width/3, page_width/3, page_width/3])
@@ -233,7 +385,8 @@ def generar_pdf_asignacion_activos_tablas(
             ]))
             elements.append(row_table)
             elements.append(Spacer(1, 15))
-    
+
+    # Construir el documento y devolver el PDF
     doc.build(elements)
     pdf = buffer.getvalue()
     buffer.close()

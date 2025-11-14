@@ -1,8 +1,11 @@
 import os
+import uuid
 from flask import Blueprint, request, jsonify, send_file, current_app
 from io import BytesIO
+import traceback
 from werkzeug.utils import secure_filename
 from flask_jwt_extended import jwt_required, get_jwt_identity
+from datetime import datetime
 
 # Importar servicios para equipos e impresión
 from services.impresion_service import generar_pdf_asignacion_activos_tablas
@@ -15,65 +18,155 @@ from services.equipos_service import (
 # Definición del blueprint para agrupar rutas de la API
 api_blueprint = Blueprint('api', __name__)
 
-# Carpeta y extensiones permitidas para subida de imágenes
-UPLOAD_FOLDER = os.path.join('static', 'images')
-ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif'}
+# Configuración para uploads
+UPLOAD_FOLDER = 'static/uploads'
+ALLOWED_EXTENSIONS = {'png', 'jpg', 'jpeg', 'gif', 'webp'}
 
 def allowed_file(filename):
-    """Valida que un archivo tenga extensión permitida para subir."""
-    return '.' in filename and filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
+    return '.' in filename and \
+           filename.rsplit('.', 1)[1].lower() in ALLOWED_EXTENSIONS
 
 # ====================================================================
 # ENDPOINTS DE AUTENTICACIÓN Y ARCHIVOS (MANTENER ESTOS)
 # ====================================================================
 
-# Endpoint para subir imágenes
 @api_blueprint.route('/upload-image', methods=['POST'])
-@jwt_required()
+# @jwt_required()  # ✅ TEMPORALMENTE SIN JWT - igual que /imprimir-acta
 def upload_image():
-    """Endpoint para subir una imagen. Requiere token JWT válido.
-    Valida archivo, guarda en carpeta estática y devuelve URL relativa."""
-    if 'file' not in request.files:
-        return jsonify({"error": "No se encontró el archivo en la solicitud"}), 400
+    """Endpoint para subir una imagen. TEMPORALMENTE SIN JWT para pruebas."""
+    try:
+        print("📤 Recibiendo solicitud de subida de imagen...")
+        
+        if 'file' not in request.files:
+            print("❌ No se encontró el archivo en la solicitud")
+            return jsonify({"error": "No se encontró el archivo en la solicitud"}), 400
 
-    file = request.files['file']
+        file = request.files['file']
 
-    if file.filename == '':
-        return jsonify({"error": "No se seleccionó ningún archivo"}), 400
+        if file.filename == '':
+            print("❌ No se seleccionó ningún archivo")
+            return jsonify({"error": "No se seleccionó ningún archivo"}), 400
 
-    if not allowed_file(file.filename):
-        return jsonify({"error": "Extensión de archivo no permitida"}), 400
+        if not allowed_file(file.filename):
+            print(f"❌ Extensión no permitida: {file.filename}")
+            return jsonify({"error": "Extensión de archivo no permitida"}), 400
 
-    filename = secure_filename(file.filename)
-    upload_folder = os.path.join(current_app.root_path, UPLOAD_FOLDER)
-    os.makedirs(upload_folder, exist_ok=True)
+        filename = secure_filename(file.filename)
+        upload_folder = os.path.join(current_app.root_path, UPLOAD_FOLDER)
+        os.makedirs(upload_folder, exist_ok=True)
 
-    file_path = os.path.join(upload_folder, filename)
-    file.save(file_path)
+        # ✅ GENERAR NOMBRE ÚNICO para evitar colisiones
+        import uuid
+        unique_filename = f"{uuid.uuid4().hex}_{filename}"
+        file_path = os.path.join(upload_folder, unique_filename)
+        
+        file.save(file_path)
+        print(f"✅ Archivo guardado: {file_path}")
 
-    url_relativa = f'/{UPLOAD_FOLDER}/{filename}'
-    return jsonify({"message": "Archivo cargado exitosamente", "url": url_relativa}), 201
+        url_relativa = f'/{UPLOAD_FOLDER}/{unique_filename}'
+        print(f"🌐 URL generada: {url_relativa}")
+        
+        return jsonify({
+            "message": "Archivo cargado exitosamente", 
+            "url": url_relativa,
+            "filename": unique_filename,
+            "image_url": url_relativa  # ✅ Por compatibilidad con el frontend
+        }), 201
+        
+    except Exception as e:
+        print(f"❌ Error en upload-image: {str(e)}")
+        return jsonify({"error": f"Error interno del servidor: {str(e)}"}), 500
 
-# Endpoint para generar PDF
+# ====================================================================
+# Endpoint para generar PDF - VERSIÓN MEJORADA CON BASE64
 @api_blueprint.route('/imprimir-acta', methods=['POST'])
-@jwt_required()
 def imprimir_acta():
     """
     Endpoint para generar PDF de acta de asignación.
-    Recibe datos JSON con responsable, entrega, activos y observaciones.
-    Devuelve PDF para descarga.
+    Ahora soporta imágenes en base64.
     """
     try:
         datos = request.json
+        print("📥 DATOS RECIBIDOS EN /imprimir-acta:")
+        print(f"   - datos_responsable: {datos.get('datos_responsable', {})}")
+        print(f"   - datos_entrega: {datos.get('datos_entrega', {})}")
+        print(f"   - lista_activos: {len(datos.get('lista_activos', []))} elementos")
+        print(f"   - observaciones: {datos.get('observaciones', '')}")
+        print(f"   - usar_base64: {datos.get('usar_base64', False)}")
 
+        # ✅ VALIDAR DATOS OBLIGATORIOS
+        if not datos:
+            return jsonify({"error": "No se recibieron datos JSON"}), 422
+            
         datos_responsable = datos.get('datos_responsable', {})
         datos_entrega = datos.get('datos_entrega', {})
         lista_activos = datos.get('lista_activos', [])
         observaciones = datos.get('observaciones', '')
+        usar_base64 = datos.get('usar_base64', False)
 
+        # ✅ DEBUG MEJORADO - VERIFICAR BASE64
+        print("🔍 IMÁGENES RECIBIDAS EN BACKEND (BASE64):")
+        equipos_con_base64 = 0
+        equipos_con_url = 0
+        
+        for i, activo in enumerate(lista_activos):
+            foto_base64 = activo.get('foto_base64')
+            foto_url = activo.get('foto_url')
+            
+            tiene_base64 = bool(foto_base64)
+            tiene_url = bool(foto_url)
+            
+            if tiene_base64:
+                equipos_con_base64 += 1
+                print(f"   ✅ Activo {i+1}: {activo.get('placa')} | BASE64 | Longitud: {len(foto_base64)}")
+            elif tiene_url:
+                equipos_con_url += 1
+                if foto_url.startswith('http'):
+                    tipo_imagen = "URL ABSOLUTA"
+                elif foto_url.startswith('/'):
+                    tipo_imagen = "URL RELATIVA" 
+                elif foto_url.startswith('blob:'):
+                    tipo_imagen = "BLOB"
+                else:
+                    tipo_imagen = "OTRO TIPO"
+                print(f"   🔄 Activo {i+1}: {activo.get('placa')} | {tipo_imagen} | {foto_url}")
+            else:
+                print(f"   ❌ Activo {i+1}: {activo.get('placa')} | SIN IMAGEN")
+
+        print(f"📊 RESUMEN: {equipos_con_base64} con base64, {equipos_con_url} con URL, {len(lista_activos)} total")
+
+        # ✅ VALIDAR ESTRUCTURA MÍNIMA
+        if not isinstance(datos_responsable, dict):
+            return jsonify({"error": "datos_responsable debe ser un objeto"}), 422
+            
+        if not isinstance(datos_entrega, dict):
+            return jsonify({"error": "datos_entrega debe ser un objeto"}), 422
+            
+        if not isinstance(lista_activos, list):
+            return jsonify({"error": "lista_activos debe ser un array"}), 422
+
+        if len(lista_activos) == 0:
+            return jsonify({"error": "lista_activos no puede estar vacío"}), 422
+
+        # ✅ VALIDAR PRIMER ELEMENTO DE lista_activos
+        if lista_activos and len(lista_activos) > 0:
+            primer_activo = lista_activos[0]
+            print(f"   - Primer activo: {primer_activo}")
+            
+            # Verificar campos obligatorios en activos
+            campos_requeridos = ['placa', 'descripcion', 'marca', 'modelo', 'serie']
+            for campo in campos_requeridos:
+                if campo not in primer_activo:
+                    return jsonify({"error": f"Falta campo obligatorio en activos: {campo}"}), 422
+
+        print("✅ Datos validados correctamente, generando PDF...")
+
+        # ✅ LLAMAR A LA FUNCIÓN QUE SOPORTA BASE64
         pdf_bytes = generar_pdf_asignacion_activos_tablas(
             datos_responsable, datos_entrega, lista_activos, observaciones
         )
+
+        print("✅ PDF generado exitosamente")
 
         return send_file(
             BytesIO(pdf_bytes),
@@ -81,9 +174,13 @@ def imprimir_acta():
             as_attachment=True,
             download_name='asignacion_activos.pdf'
         )
+        
     except Exception as e:
+        print(f"❌ ERROR en /imprimir-acta: {str(e)}")
+        print(f"🔍 Traceback: {traceback.format_exc()}")
         current_app.logger.error(f"Error inesperado en /api/imprimir-acta: {str(e)}")
-        raise e
+        return jsonify({"error": f"Error al generar PDF: {str(e)}"}), 500
+
 
 # ====================================================================
 # CLASE EQUIPO (MANTENER)

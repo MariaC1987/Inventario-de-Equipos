@@ -67,3 +67,5 @@ class Usuario:
         finally:
             cursor.close()
             close_db()
+
+            
