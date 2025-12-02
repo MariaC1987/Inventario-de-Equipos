@@ -1,8 +1,8 @@
 import os
 import uuid
-from flask import Blueprint, request, jsonify, send_file, current_app
+import traceback                            # <-- agregado
+from flask import Blueprint, request, jsonify, current_app
 from io import BytesIO
-import traceback
 from werkzeug.utils import secure_filename
 from flask_jwt_extended import jwt_required, get_jwt_identity
 from datetime import datetime
@@ -10,12 +10,15 @@ from datetime import datetime
 # Importar servicios para equipos e impresión
 from services.impresion_service import generar_pdf_asignacion_activos_tablas
 from services.equipos_service import (
-    completar_registro, listar_equipos_activos, detalle_equipo_por_serie,
-    mover_equipo, registrar_baja_equipo, guardar_equipo, actualizar_equipo,
-    buscar_equipos_por_responsable
+    listar_equipos_activos,
+    buscar_equipos_por_responsable,
+    detalle_equipo_por_serie,
+    guardar_equipo,            # <-- agregado
+    completar_registro,        # <-- agregado
+    actualizar_equipo,         # <-- agregado
+    registrar_baja_equipo      # <-- agregado (debe existir en equipos_service)
 )
 
-# Definición del blueprint para agrupar rutas de la API
 api_blueprint = Blueprint('api', __name__)
 
 # Configuración para uploads
@@ -214,7 +217,7 @@ class Equipo:
 # ====================================================================
 
 @api_blueprint.route('/registrar-rapido', methods=['POST'])
-@jwt_required()
+#@jwt_required()
 def registrar_rapido():
     """
     Registra un equipo con datos mínimos obligatorios.
@@ -250,7 +253,7 @@ def registrar_rapido():
         raise e
 
 @api_blueprint.route('/registrar-completo', methods=['POST'])
-@jwt_required()
+#@jwt_required()
 def registrar_completo():
     """
     Registra un equipo con datos detallados.
@@ -275,37 +278,49 @@ def registrar_completo():
         current_app.logger.error(f"Error en /api/registrar-completo: {str(e)}")
         return jsonify({"error": "Error interno del servidor"}), 500
 
+
+
 @api_blueprint.route('/equipos', methods=['GET'])
-@jwt_required()
+# Si tu endpoint debe ser público, quitar @jwt_required; si no, descomenta siguiente línea:
+# @jwt_required()
 def get_equipos():
-    """
-    Devuelve la lista de equipos activos.
-    """
     try:
         equipos = listar_equipos_activos()
-        return jsonify({"equipos": equipos}), 200
+        current_app.logger.info(f"[API] /equipos -> {len(equipos)} registros")
+        # Responder en formato flexible: lista directa
+        return jsonify(equipos), 200
     except Exception as e:
-        current_app.logger.error(f"Error inesperado en /api/equipos: {str(e)}")
-        raise e
+        current_app.logger.error(f"Error en /equipos: {e}")
+        return jsonify({"error": "Error al obtener equipos"}), 500
 
 @api_blueprint.route('/equipos/responsable', methods=['GET'])
-@jwt_required()
+# @jwt_required()
 def get_equipos_por_responsable():
-    """
-    Busca equipos asociado a un responsable pasado como parámetro `responsable`.
-    """
-    responsable = request.args.get('responsable')
+    responsable = request.args.get('responsable') or request.args.get('nombre')
     if not responsable:
-        return jsonify({"error": "Falta parámetro responsable"}), 400
+        return jsonify({"error": "Falta parámetro 'responsable'"}), 400
     try:
-        equipos = buscar_equipos_por_responsable(responsable)
-        return jsonify({"equipos": equipos}), 200
+        resultados = buscar_equipos_por_responsable(responsable)
+        current_app.logger.info(f"[API] /equipos/responsable?responsable={responsable} -> {len(resultados)}")
+        return jsonify(resultados), 200
     except Exception as e:
-        current_app.logger.error(f"Error inesperado en /api/equipos/responsable: {str(e)}")
-        raise e
+        current_app.logger.error(f"Error en /equipos/responsable: {e}")
+        return jsonify({"error": "Error al buscar por responsable"}), 500
+
+@api_blueprint.route('/equipos/<serie>', methods=['GET'])
+# @jwt_required()
+def get_equipo_por_serie(serie):
+    try:
+        detalle = detalle_equipo_por_serie(serie)
+        if not detalle:
+            return jsonify({"error": "Equipo no encontrado"}), 404
+        return jsonify(detalle), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /equipos/{serie}: {e}")
+        return jsonify({"error": "Error al obtener detalle de equipo"}), 500
 
 @api_blueprint.route('/equipos/<serie>', methods=['PUT'])
-@jwt_required()
+#@jwt_required()
 def put_equipo(serie):
     """
     Actualiza información de un equipo específico identificado por su serie.
@@ -329,14 +344,30 @@ def put_equipo(serie):
         current_app.logger.error(f"Error inesperado en /api/equipos PUT: {str(e)}")
         raise e
 
+
+
+
 @api_blueprint.route('/equipos/<serie>', methods=['DELETE'])
-@jwt_required()
+#@jwt_required()
 def delete_equipo(serie):
     """
     Registra la baja de un equipo.
-    Espera JSON con fecha_baja y opcional equipo_reemplazo.
+    SOLO para usuarios con rol 'Desarrolladora'
     """
     try:
+        # ✅ VERIFICAR ROL DE DESARROLLADORA
+        current_user_id = get_jwt_identity()
+        
+        # Usar la función existente de usuarios_service
+        from services.usuarios_service import get_user_by_id
+        usuario = get_user_by_id(current_user_id)
+        
+        # Verificar si el usuario existe y tiene el rol correcto
+        if not usuario or getattr(usuario, 'rol', None) != 'Desarrolladora':
+            return jsonify({
+                'error': 'No tienes permisos para eliminar equipos. Solo la Desarrolladora puede realizar esta acción.'
+            }), 403
+        
         data = request.json
         fecha_baja = data.get("fecha_baja")
         equipo_reemplazo = data.get("equipo_reemplazo")
@@ -349,16 +380,38 @@ def delete_equipo(serie):
         if "error" in resultado:
             return jsonify(resultado), 500
         return jsonify(resultado), 200
+        
     except Exception as e:
-        current_app.logger.error(f"Error en /api/equipos DELETE: {str(e)}")
+        current_app.logger.error(f"Error en /api/equipos DELETE: {e}")
         return jsonify({"error": "Error al registrar baja del equipo"}), 500
+    
+
+    
+# ====================================================================
+# ENDPOINTS PARA VERIFICAR ROL 
+# ====================================================================
+from services.usuarios_service import get_user_by_id
+
+def verificar_rol_desarrollador(user_id):
+    """
+    Verifica si el usuario tiene rol de Desarrolladora
+    """
+    try:
+        usuario = get_user_by_id(user_id)
+        if usuario and usuario.rol == 'Desarrolladora':
+            return True
+        return False
+    except Exception as e:
+        current_app.logger.error(f"Error verificando rol: {e}")
+        return False
+
 
 # ====================================================================
 # ENDPOINTS NUEVOS PARA EQUIPOS PENDIENTES (CORREGIDOS CON NOMBRES EXACTOS DE TABLAS)
 # ====================================================================
 
 @api_blueprint.route('/equipos-pendientes/estadisticas', methods=['GET'])
-@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
+#@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
 def obtener_estadisticas_pendientes():
     """
     Devuelve estadísticas REALES de equipos pendientes basadas en observaciones en tablas hijas.
@@ -706,7 +759,7 @@ def obtener_estadisticas_pendientes():
 
 
 @api_blueprint.route('/equipos-pendientes', methods=['GET'])
-@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
+#@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
 def obtener_equipos_pendientes():
     """
     Devuelve lista REAL de equipos con observaciones en tablas hijas (pendientes reales).
@@ -843,8 +896,43 @@ def obtener_equipos_pendientes():
 
 
 
+@api_blueprint.route('/debug-equipos', methods=['GET'])
+def debug_equipos():
+    """
+    Endpoint temporal para diagnosticar qué datos se están obteniendo
+    """
+    try:
+        from services.equipos_service import listar_equipos_activos
+        
+        equipos = listar_equipos_activos()
+        
+        # Información de diagnóstico
+        diagnostico = {
+            "total_equipos": len(equipos),
+            "primeros_3_equipos": equipos[:3] if equipos else [],
+            "tipos_equipos_unicos": list(set([e.get('tipo_equipo', '') for e in equipos])),
+            "estructura_primer_equipo": equipos[0] if equipos else {}
+        }
+        
+        return jsonify(diagnostico), 200
+        
+    except Exception as e:
+        return jsonify({"error": str(e)}), 500
+
+
+
+
+
+
+
+
 # ====================================================================
 # EXPORT DEL BLUEPRINT (MANTENER)
 # ====================================================================
+
+
+
+
+
 
 # No es necesario exportar nada más, Flask maneja el blueprint

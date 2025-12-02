@@ -12,55 +12,63 @@ DB_CONFIG = {
     'user': os.getenv('DB_USER', 'root'),
     'password': os.getenv('DB_PASSWORD', ''),
     'database': os.getenv('DB_NAME', 'Guaymaral'),
-    'port': int(os.getenv('DB_PORT', 3306))
+    'port': int(os.getenv('DB_PORT', 3306)),
+    'autocommit': True,  # ✅ AGREGAR AUTCOMMIT
+    'pool_reset_session': True  # ✅ RESETEAR SESIÓN AL DEVOLVER AL POOL
 }
 
-# Crear el pool de conexiones
-connection_pool = pooling.MySQLConnectionPool(
-    pool_name="mypool",
-    pool_size=10,
-    **DB_CONFIG
-)
+# ✅ CREAR POOL MEJORADO
+try:
+    connection_pool = pooling.MySQLConnectionPool(
+        pool_name="guaymaral_pool",
+        pool_size=15,  # ✅ AUMENTAR POOL SIZE
+        **DB_CONFIG
+    )
+    print("✅ Pool de conexiones creado exitosamente - Tamaño:", 15)
+except Error as e:
+    print(f"❌ Error creando pool de conexiones: {e}")
+    connection_pool = None
 
 def get_connection():
     """Obtiene una conexión desde el pool de conexiones."""
-    if 'db_conn' not in g:
-        try:
-            g.db_conn = connection_pool.get_connection()
-        except Error as e:
-            if current_app:
-                current_app.logger.error(f"Error de conexión: {e}")
-            g.db_conn = None
-    return g.db_conn
-
-
+    try:
+        if connection_pool is None:
+            print("❌ Pool de conexiones no disponible")
+            return None
+            
+        # ✅ OBTENER CONEXIÓN DIRECTAMENTE DEL POOL SIN USAR 'g'
+        connection = connection_pool.get_connection()
+        
+        # ✅ DEBUG: Ver estado del pool (solo en desarrollo)
+        if current_app and current_app.debug:
+            print(f"🔌 Conexión obtenida - Pool disponible: {connection_pool._cnx_queue.qsize()}")
+            
+        return connection
+        
+    except Error as e:
+        print(f"❌ Error obteniendo conexión: {e}")
+        if current_app:
+            current_app.logger.error(f"Error de conexión: {e}")
+        return None
 
 def close_db(e=None):
     """Cierra la conexión a la base de datos de forma segura."""
-    db = g.pop('db', None)
+    # ✅ BUSCAR Y CERRAR CUALQUIER CONEXIÓN EN 'g'
+    db_conn = g.pop('db_conn', None)
     
-    if db is not None:
+    if db_conn is not None:
         try:
             # Verificar si la conexión sigue activa antes de cerrar
-            if hasattr(db, 'is_connected') and callable(getattr(db, 'is_connected')):
-                if db.is_connected():
-                    db.close()
-            else:
-                # Si no tiene el método is_connected, simplemente cerrar
-                db.close()
+            if hasattr(db_conn, 'is_connected') and db_conn.is_connected():
+                db_conn.close()
+                if current_app and current_app.debug:
+                    print("🔌 Conexión cerrada desde contexto g")
         except Exception as ex:
-            # Log del error pero no romper la aplicación
-            current_app.logger.error(f"Error al cerrar conexión de BD: {str(ex)}")
-            # Intentar cerrar de todas formas
-            try:
-                db.close()
-            except:
-                pass  # Ignorar cualquier error al cerrar
-
-
+            if current_app:
+                current_app.logger.error(f"Error al cerrar conexión de BD: {str(ex)}")
 
 def get_db():
-    """Obtiene una conexión para su uso directo, similar a get_connection pero sin la 'g'."""
+    """Obtiene una conexión para su uso directo."""
     return get_connection()
 
 def init_db():
@@ -76,7 +84,7 @@ def init_db():
                 CREATE TABLE IF NOT EXISTS usuarios (
                     id INT AUTO_INCREMENT PRIMARY KEY,
                     nombre_usuario VARCHAR(50) NOT NULL UNIQUE,
-                     hashed_password VARCHAR(255) NOT NULL,
+                    hashed_password VARCHAR(255) NOT NULL,
                     correo_recuperacion VARCHAR(255) UNIQUE,
                     rol VARCHAR(20) NOT NULL DEFAULT 'normal'
                 );
@@ -89,9 +97,11 @@ def init_db():
             if current_app:
                 current_app.logger.error(f"Error al inicializar la base de datos: {e}")
         finally:
+            # ✅ CERRAR CONEXIÓN CORRECTAMENTE
             if 'cursor' in locals() and cursor:
                 cursor.close()
-            close_db()
+            if conn.is_connected():
+                conn.close()
     else:
         if current_app:
             current_app.logger.error("No se pudo obtener una conexión para inicializar la base de datos.")
@@ -107,14 +117,18 @@ def execute_procedure(proc_name, params):
             for res in cursor.stored_results():
                 results.extend(res.fetchall())
             conn.commit()
-            cursor.close()
             return results
         except Error as e:
             if current_app:
                 current_app.logger.error(f"Error ejecutando procedimiento {proc_name}: {e}")
-            conn.rollback() # Añadido para revertir cambios en caso de error
+            conn.rollback()
+            return None
         finally:
-            close_db()
+            # ✅ CERRAR RECURSOS EN FINALLY
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            if conn.is_connected():
+                conn.close()
     return None
 
 def execute_query(query, params=None):
@@ -125,12 +139,30 @@ def execute_query(query, params=None):
             cursor = conn.cursor()
             cursor.execute(query, params)
             conn.commit()
-            cursor.close()
             return True
         except Error as e:
             if current_app:
                 current_app.logger.error(f"Error ejecutando query: {e}")
-            conn.rollback() # Añadido para revertir cambios
+            conn.rollback()
+            return False
         finally:
-            close_db()
+            # ✅ CERRAR RECURSOS EN FINALLY
+            if 'cursor' in locals() and cursor:
+                cursor.close()
+            if conn.is_connected():
+                conn.close()
     return False
+
+# ✅ NUEVA FUNCIÓN: VERIFICAR ESTADO DEL POOL
+def check_pool_status():
+    """Verifica el estado actual del pool de conexiones"""
+    if connection_pool:
+        try:
+            return {
+                'pool_size': connection_pool.pool_size,
+                'available_connections': connection_pool._cnx_queue.qsize(),
+                'pool_name': connection_pool.pool_name
+            }
+        except:
+            return {'pool_size': connection_pool.pool_size, 'pool_name': connection_pool.pool_name}
+    return {'error': 'Pool no disponible'}

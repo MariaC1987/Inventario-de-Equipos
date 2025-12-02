@@ -6,7 +6,7 @@ class Usuario:
     def __init__(self, id, nombre_usuario, hashed_password, correo_recuperacion, rol):
         self.id = id
         self.nombre_usuario = nombre_usuario
-        self.contrasena_hash = hashed_password  # Mapea 'hashed_password' a 'contrasena_hash'
+        self.hashed_password = hashed_password  # ✅ CORREGIDO: usar hashed_password
         self.correo_recuperacion = correo_recuperacion
         self.rol = rol
 
@@ -55,7 +55,6 @@ class Usuario:
             return False
         cursor = conn.cursor()
         try:
-            # Change 'contrasena_hash' to 'hashed_password' to match the database column.
             cursor.execute("UPDATE usuarios SET hashed_password = %s WHERE id = %s", (hashed_password, user_id))
             conn.commit()
             return cursor.rowcount > 0
@@ -67,5 +66,3 @@ class Usuario:
         finally:
             cursor.close()
             close_db()
-
-            
