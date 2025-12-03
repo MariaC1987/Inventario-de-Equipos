@@ -197,7 +197,8 @@ def obtener_datos_tabla_hija(serie, tipo_equipo):
 
 def listar_equipos_activos():
     """
-    Retorna lista de equipos activos con TODOS los campos de las tablas específicas
+    Retorna lista de equipos activos con TODOS los campos
+    VERSIÓN COMPLETA CON TODAS LAS TABLAS
     """
     conn = get_connection()
     if not conn:
@@ -205,14 +206,25 @@ def listar_equipos_activos():
 
     try:
         cursor = conn.cursor(dictionary=True)
-
-        # CONSULTA COMPLETA con TODOS los campos de todas las tablas
+        
+        # CONSULTA COMPLETA con TODAS las tablas y TODOS los campos importantes
         query = """
         SELECT 
             -- Campos base de Equipos
-            e.*,
+            e.Serie,
+            e.Tipo_Equipo,
+            e.Marca,
+            e.Modelo,
+            e.Ubicacion,
+            e.Responsable,
+            e.Estado,
+            e.foto_url,
+            e.Placa,
+            e.Placa_2014,
+            e.Placa_Homologada,
+            e.Nombre_Equipo,
             
-            -- Campos específicos de PC (si existe)
+            -- Campos específicos de PC
             p.Observaciones as pc_observaciones,
             p.Novedad as pc_novedad,
             p.Ubicacion_Especifica as pc_ubicacion_especifica,
@@ -259,46 +271,277 @@ def listar_equipos_activos():
             p.Fin_Garantia as pc_fin_garantia,
             p.Backup_Claro as pc_backup_claro,
             
-            -- Campos de otras tablas (para otros tipos de equipos)
+            -- Campos de Radios
             r.Observaciones as radio_observaciones,
             r.Novedad as radio_novedad,
+            r.Ubicacion_Especifica as radio_ubicacion_especifica,
+            r.Ubicacion_Anterior as radio_ubicacion_anterior,
+            r.Placa as radio_placa,
+            r.Para_Revisar_Placa as radio_para_revisar_placa,
+            r.Tipo_Equipo as radio_tipo_equipo,
+            r.Marca as radio_marca,
+            r.Modelo as radio_modelo,
+            r.Nombre as radio_nombre,
+            r.Acta_Entrega as radio_acta_entrega,
+            r.Traslado as radio_traslado,
+            r.Nombre_Responsable as radio_nombre_responsable,
+            r.Ubicacion_General as radio_ubicacion_general,
+            r.Area_Dependiente as radio_area_dependiente,
+            r.Verificado_Por_Activos as radio_verificado_por_activos,
+            
+            -- Campos de Radios Seguridad
+            rs.Observaciones as radio_seguridad_observaciones,
+            rs.Ubicacion_Especifica as radio_seguridad_ubicacion_especifica,
+            rs.Marca as radio_seguridad_marca,
+            rs.Modelo as radio_seguridad_modelo,
+            rs.Tipo_Equipo as radio_seguridad_tipo_equipo,
+            rs.Placa as radio_seguridad_placa,
+            rs.Ubicacion_General as radio_seguridad_ubicacion_general,
+            rs.Area_Dependiente as radio_seguridad_area_dependiente,
+            rs.Estado as radio_seguridad_estado,
+            
+            -- Campos de Impresoras
             i.Observaciones as impresora_observaciones,
             i.Novedad as impresora_novedad,
+            i.Ubicacion_Especifica as impresora_ubicacion_especifica,
+            i.Ubicacion_Anterior as impresora_ubicacion_anterior,
+            i.Placa_2014 as impresora_placa_2014,
+            i.Placa as impresora_placa,
+            i.Placa_Homologada as impresora_placa_homologada,
+            i.Tipo_Equipo as impresora_tipo_equipo,
+            i.Marca as impresora_marca,
+            i.Modelo as impresora_modelo,
+            i.Acta_Entrega as impresora_acta_entrega,
+            i.Acta_Traslado as impresora_acta_traslado,
+            i.Nombre as impresora_nombre,
+            i.IP as impresora_ip,
+            i.Nombre_Responsable as impresora_nombre_responsable,
+            i.Ubicacion_General as impresora_ubicacion_general,
+            i.Area_Dependiente as impresora_area_dependiente,
+            i.Estado as impresora_estado,
+            i.Verificado_Por_Activos as impresora_verificado_por_activos,
+            
+            -- Campos de Monitor
             m.Observaciones as monitor_observaciones,
+            m.Item as monitor_item,
             m.Novedad as monitor_novedad,
-            t.Observaciones as tablet_observaciones,
-            u.Observaciones as ups_observaciones,
+            m.Ubicacion_Especifica as monitor_ubicacion_especifica,
+            m.Ubicacion_Anterior as monitor_ubicacion_anterior,
+            m.Placa_2014 as monitor_placa_2014,
+            m.Placa as monitor_placa,
+            m.Placa_Homologada as monitor_placa_homologada,
+            m.Marca as monitor_marca,
+            m.Modelo as monitor_modelo,
+            m.Tipo_Equipo as monitor_tipo_equipo,
+            m.Nombre_Responsable as monitor_nombre_responsable,
+            m.Ubicacion_General as monitor_ubicacion_general,
+            m.Area_Dependiente as monitor_area_dependiente,
+            m.Estado as monitor_estado,
+            m.Verificado as monitor_verificado,
+            
+            -- Campos de UPS
+            u.Item as ups_item,
             u.Novedad as ups_novedad,
-            tel.Observaciones as telefono_observaciones,
-            c.Observaciones as camara_observaciones,
-            nv.Observaciones as nv_dvr_observaciones,
-            h.Observaciones as hub_observaciones,
-            rc.Observaciones as raicecom_observaciones,
-            ri.Observaciones as router_observaciones,
-            s.Observaciones as switch_observaciones,
+            u.Ubicacion_Especifica as ups_ubicacion_especifica,
+            u.Ubicacion_Anterior as ups_ubicacion_anterior,
+            u.Placa_2014 as ups_placa_2014,
+            u.Placa as ups_placa,
+            u.Placa_Homologada as ups_placa_homologada,
+            u.Tipo_Equipo as ups_tipo_equipo,
+            u.Marca as ups_marca,
+            u.Modelo as ups_modelo,
+            u.Cabidades as ups_cabidades,
+            u.Nombre_Responsable as ups_nombre_responsable,
+            u.Ubicacion_General as ups_ubicacion_general,
+            u.Area_Dependiente as ups_area_dependiente,
+            u.Observaciones as ups_observaciones,
+            u.Estado as ups_estado,
+            u.Verificado as ups_verificado,
+            u.Acta_Entrega as ups_acta_entrega,
+            
+            -- Campos de Decodificadores (NOTA: Campo es Numero_Tatjeta, no Numero_Tarjeta)
+            d.Item as decodificador_item,
+            d.Tipo_Equipo as decodificador_tipo_equipo,
+            d.Numero_Tatjeta as decodificador_numero_tarjeta,
+            d.ID as decodificador_id,
+            d.Modelo as decodificador_modelo,
+            d.Suscripcion as decodificador_suscripcion,
+            d.Marca as decodificador_marca,
+            d.Ubicacion_Especifica as decodificador_ubicacion_especifica,
+            d.Ubicacion as decodificador_ubicacion,
             d.Observaciones as decodificador_observaciones,
+            
+            -- Campos de Varios
+            v.Item as varios_item,
+            v.Cant as varios_cant,
+            v.IP as varios_ip,
+            v.Placa as varios_placa,
+            v.Tipo_Equipo as varios_tipo_equipo,
+            v.Modelo as varios_modelo,
+            v.Marca as varios_marca,
+            v.Ubicacion_Especifica as varios_ubicacion_especifica,
+            v.Ubicacion as varios_ubicacion,
+            v.Dependencia as varios_dependencia,
             v.Observaciones as varios_observaciones,
-            rs.Observaciones as radio_seguridad_observaciones,
+            
+            -- Campos de Camaras
+            c.Item as camara_item,
+            c.Cant as camara_cant,
+            c.IP as camara_ip,
+            c.Placa as camara_placa,
+            c.Tipo_Equipo as camara_tipo_equipo,
+            c.Modelo as camara_modelo,
+            c.Marca as camara_marca,
+            c.Ubicacion_Especifica as camara_ubicacion_especifica,
+            c.Ubicacion as camara_ubicacion,
+            c.Novedad as camara_novedad,
+            c.Observaciones as camara_observaciones,
+            
+            -- Campos de NV_DVR
+            nv.Item as nv_dvr_item,
+            nv.Cant as nv_dvr_cant,
+            nv.IP as nv_dvr_ip,
+            nv.Placa as nv_dvr_placa,
+            nv.Tipo_Equipo as nv_dvr_tipo_equipo,
+            nv.Modelo as nv_dvr_modelo,
+            nv.Marca as nv_dvr_marca,
+            nv.Ubicacion_Especifica as nv_dvr_ubicacion_especifica,
+            nv.Ubicacion as nv_dvr_ubicacion,
+            nv.Dependencias as nv_dvr_dependencia,
+            nv.Novedad as nv_dvr_novedad,
+            nv.Observaciones as nv_dvr_observaciones,
+            
+            -- Campos de HUB
+            h.Item as hub_item,
+            h.Cant as hub_cant,
+            h.Ubicacion_Especifica as hub_ubicacion_especifica,
+            h.Ubicacion as hub_ubicacion,
+            h.IP as hub_ip,
+            h.Placa as hub_placa,
+            h.Tipo_Equipo as hub_tipo_equipo,
+            h.Marca as hub_marca,
+            h.Modelo as hub_modelo,
+            h.Observaciones as hub_observaciones,
+            
+            -- Campos de Raicecom
+            rc.Item as raicecom_item,
+            rc.Cant as raicecom_cant,
+            rc.Ubicacion_Especifica as raicecom_ubicacion_especifica,
+            rc.Ubicacion as raicecom_ubicacion,
+            rc.IP as raicecom_ip,
+            rc.Placa as raicecom_placa,
+            rc.Tipo_Equipo as raicecom_tipo_equipo,
+            rc.Marca as raicecom_marca,
+            rc.Modelo as raicecom_modelo,
+            rc.Observaciones as raicecom_observaciones,
+            
+            -- Campos de ROUTER_INTERNET
+            ri.Item as router_item,
+            ri.Cant as router_cant,
+            ri.Ubicacion_Especifica as router_ubicacion_especifica,
+            ri.Ubicacion as router_ubicacion,
+            ri.IP as router_ip,
+            ri.Placa as router_placa,
+            ri.Tipo_Equipo as router_tipo_equipo,
+            ri.Marca as router_marca,
+            ri.Modelo as router_modelo,
+            ri.Observaciones as router_observaciones,
+            
+            -- Campos de Switch
+            s.Item as switch_item,
+            s.Cant as switch_cant,
+            s.Ubicacion_Especifica as switch_ubicacion_especifica,
+            s.Ubicacion as switch_ubicacion,
+            s.IP as switch_ip,
+            s.Placa as switch_placa,
+            s.Placa_Homologada as switch_placa_homologada,
+            s.Marca as switch_marca,
+            s.Modelo as switch_modelo,
+            s.Sistema_Operativo as switch_sistema_operativo,
+            s.Verificado as switch_verificado,
+            s.Observaciones as switch_observaciones,
+            
+            -- Campos de Telefonos
+            t.Item as telefono_item,
+            t.Cant as telefono_cant,
+            t.Ubicacion_Especifica as telefono_ubicacion_especifica,
+            t.Ubicacion as telefono_ubicacion,
+            t.IP as telefono_ip,
+            t.Marca as telefono_marca,
+            t.Modelo as telefono_modelo,
+            t.Tipo_Equipo as telefono_tipo_equipo,
+            t.Placa_2014 as telefono_placa_2014,
+            t.Placa as telefono_placa,
+            t.Nombre_Responsable as telefono_nombre_responsable,
+            t.Area_Dependiente as telefono_area_dependiente,
+            t.Estado as telefono_estado,
+            t.Observaciones as telefono_observaciones,
+            
+            -- Campos de Tablets
+            tb.Item as tablet_item,
+            tb.Cant as tablet_cant,
+            tb.Ubicacion_Especifica as tablet_ubicacion_especifica,
+            tb.Nombre as tablet_nombre,
+            tb.Placa as tablet_placa,
+            tb.Placa_Homologada as tablet_placa_homologada,
+            tb.IP as tablet_ip,
+            tb.Software as tablet_software,
+            tb.Marca as tablet_marca,
+            tb.Modelo as tablet_modelo,
+            tb.Tipo_Equipo as tablet_tipo_equipo,
+            tb.Imei as tablet_imei,
+            tb.Ram as tablet_ram,
+            tb.Disco_Duro as tablet_disco_duro,
+            tb.Tipo_Disco as tablet_tipo_disco,
+            tb.Sistema_Operativo as tablet_sistema_operativo,
+            tb.Licencia_Windows as tablet_licencia_windows,
+            tb.Nombre_Responsable as tablet_nombre_responsable,
+            tb.Office as tablet_office,
+            tb.Version as tablet_version,
+            tb.Antivirus as tablet_antivirus,
+            tb.Ubicacion_General as tablet_ubicacion_general,
+            tb.Area_Dependiente as tablet_area_dependiente,
+            tb.Estado as tablet_estado,
+            tb.Verificado_Por_Activos as tablet_verificado_por_activos,
+            tb.Observaciones as tablet_observaciones,
+            
+            -- Campos de Lector_Codigos
+            lc.Item as lector_codigos_item,
+            lc.Ubicacion_Especifica as lector_codigos_ubicacion_especifica,
+            lc.Ubicacion as lector_codigos_ubicacion,
+            lc.Placa as lector_codigos_placa,
+            lc.Marca as lector_codigos_marca,
+            lc.Modelo as lector_codigos_modelo,
+            lc.Tipo_Equipo as lector_codigos_tipo_equipo,
+            lc.Area_Dependiente as lector_codigos_area_dependiente,
+            lc.Estado as lector_codigos_estado,
+            lc.Verificado_Por_Activos as lector_codigos_verificado_por_activos,
+            lc.Nombre_Responsable as lector_codigos_nombre_responsable,
+            lc.Acta_Entrega as lector_codigos_acta_entrega,
+            lc.Traslado as lector_codigos_traslado,
             lc.Observaciones as lector_codigos_observaciones
             
         FROM Equipos e
+        
+        -- LEFT JOIN para todas las tablas específicas
         LEFT JOIN PC p ON e.Serie = p.Serie
         LEFT JOIN Radios r ON e.Serie = r.Serie
+        LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
         LEFT JOIN Impresoras i ON e.Serie = i.Serie
         LEFT JOIN Monitor m ON e.Serie = m.Serie
-        LEFT JOIN Tablets t ON e.Serie = t.Serie
         LEFT JOIN Ups u ON e.Serie = u.Serie
-        LEFT JOIN Telefonos tel ON e.Serie = tel.Serie
+        LEFT JOIN Decodificadores d ON e.Serie = d.Serie
+        LEFT JOIN Varios v ON e.Serie = v.Serie
         LEFT JOIN Camaras c ON e.Serie = c.Serie
         LEFT JOIN NV_DVR nv ON e.Serie = nv.Serie
         LEFT JOIN HUB h ON e.Serie = h.Serie
         LEFT JOIN Raicecom rc ON e.Serie = rc.Serie
         LEFT JOIN ROUTER_INTERNET ri ON e.Serie = ri.Serie
         LEFT JOIN Switch s ON e.Serie = s.Serie
-        LEFT JOIN Decodificadores d ON e.Serie = d.Serie
-        LEFT JOIN Varios v ON e.Serie = v.Serie
-        LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+        LEFT JOIN Telefonos t ON e.Serie = t.Serie
+        LEFT JOIN Tablets tb ON e.Serie = tb.Serie
         LEFT JOIN Lector_Codigos lc ON e.Serie = lc.Serie
+        
         WHERE e.Estado = 'ACTIVO'
         ORDER BY e.Tipo_Equipo, e.Serie
         """
@@ -306,102 +549,216 @@ def listar_equipos_activos():
         cursor.execute(query)
         rows = cursor.fetchall()
 
-        print(f"✅ Se encontraron {len(rows)} equipos activos con TODOS los campos")
+        print(f"✅ Se encontraron {len(rows)} equipos activos")
         
-        # Procesamiento para combinar campos de tablas específicas
         resultados = []
         for row in rows:
             equipo = {}
             
-            # Primero, copiar todos los campos base de Equipos
+            # 1. Copiar campos base de Equipos
             for key, value in row.items():
-                if not key.startswith(('pc_', 'radio_', 'impresora_', 'monitor_', 'tablet_', 
-                                     'ups_', 'telefono_', 'camara_', 'nv_dvr_', 'hub_', 
-                                     'raicecom_', 'router_', 'switch_', 'decodificador_', 
-                                     'varios_', 'radio_seguridad_', 'lector_codigos_')):
-                    equipo[key.lower()] = value  # Convertir a minúsculas para frontend
+                if not key.startswith(('pc_', 'radio_', 'radio_seguridad_', 'impresora_', 'monitor_', 
+                                     'ups_', 'decodificador_', 'varios_', 'camara_', 'nv_dvr_', 
+                                     'hub_', 'raicecom_', 'router_', 'switch_', 'telefono_', 
+                                     'tablet_', 'lector_codigos_')):
+                    if value is not None:
+                        equipo[key.lower()] = value
             
-            # Determinar el tipo de equipo para saber qué campos específicos usar
+            # 2. Determinar tipo y agregar campos específicos
             tipo_equipo = (row.get('Tipo_Equipo') or '').lower()
             
-            # Combinar campos específicos según el tipo de equipo
-            if tipo_equipo and ('cpu' in tipo_equipo or 'pc' in tipo_equipo):
-                # Para PC, usar campos de la tabla PC
+            # ========== PC ==========
+            if ('cpu' in tipo_equipo or 'pc' in tipo_equipo or 
+                'todo en uno' in tipo_equipo or 
+                'portatil' in tipo_equipo or 
+                'escritorio' in tipo_equipo or 
+                'servidor' in tipo_equipo or
+                'nuc' in tipo_equipo):
+                
                 for key, value in row.items():
                     if key.startswith('pc_') and value is not None:
                         campo_sin_prefijo = key[3:]  # Remover 'pc_'
                         equipo[campo_sin_prefijo.lower()] = value
-            else:
-                # Para otros tipos, usar campos específicos de sus tablas
-                prefijo_map = {
-                    'radio': 'radio_',
-                    'impresora': 'impresora_', 
-                    'monitor': 'monitor_',
-                    'tablet': 'tablet_',
-                    'ups': 'ups_',
-                    'telefono': 'telefono_',
-                    'camara': 'camara_',
-                    'nv_dvr': 'nv_dvr_',
-                    'hub': 'hub_',
-                    'raicecom': 'raicecom_',
-                    'router': 'router_',
-                    'switch': 'switch_',
-                    'decodificador': 'decodificador_',
-                    'varios': 'varios_',
-                    'radio_seguridad': 'radio_seguridad_',
-                    'lector_codigos': 'lector_codigos_'
-                }
+            
+            # ========== RADIO ==========
+            elif 'radio' in tipo_equipo and 'seguridad' not in tipo_equipo:
+                for key, value in row.items():
+                    if key.startswith('radio_') and value is not None:
+                        campo_sin_prefijo = key[6:]  # Remover 'radio_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== RADIO SEGURIDAD ==========
+            elif 'radio' in tipo_equipo and 'seguridad' in tipo_equipo:
+                for key, value in row.items():
+                    if key.startswith('radio_seguridad_') and value is not None:
+                        campo_sin_prefijo = key[16:]  # Remover 'radio_seguridad_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== IMPRESORA ==========
+            elif ('impresora' in tipo_equipo or 'printer' in tipo_equipo or
+                  'multifuncional' in tipo_equipo or 'matricial' in tipo_equipo or
+                  'termica' in tipo_equipo or 'fotografica' in tipo_equipo or
+                  'ecotank' in tipo_equipo or 'etiquetas' in tipo_equipo):
                 
-                for tipo, prefijo in prefijo_map.items():
-                    if tipo_equipo and tipo in tipo_equipo:
-                        for key, value in row.items():
-                            if key.startswith(prefijo) and value is not None:
-                                campo_sin_prefijo = key[len(prefijo):]
-                                equipo[campo_sin_prefijo.lower()] = value
-                        break
+                for key, value in row.items():
+                    if key.startswith('impresora_') and value is not None:
+                        campo_sin_prefijo = key[10:]  # Remover 'impresora_'
+                        equipo[campo_sin_prefijo.lower()] = value
             
-            # Asegurar campos críticos
-            if 'tipo_equipo' not in equipo:
-                equipo['tipo_equipo'] = tipo_equipo or 'equipo'
+            # ========== MONITOR ==========
+            elif ('monitor' in tipo_equipo or 'televisor' in tipo_equipo or
+                  'pantalla' in tipo_equipo):
+                
+                for key, value in row.items():
+                    if key.startswith('monitor_') and value is not None:
+                        campo_sin_prefijo = key[8:]  # Remover 'monitor_'
+                        equipo[campo_sin_prefijo.lower()] = value
             
-            # Normalizar nombres de campos para consistencia
-            equipo['serie'] = equipo.get('serie', '')
-            equipo['responsable'] = equipo.get('responsable', '')
-            equipo['ubicacion'] = equipo.get('ubicacion', '')
+            # ========== UPS ==========
+            elif ('ups' in tipo_equipo or 'bateria' in tipo_equipo or
+                  'batería' in tipo_equipo):
+                
+                for key, value in row.items():
+                    if key.startswith('ups_') and value is not None:
+                        campo_sin_prefijo = key[4:]  # Remover 'ups_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== DECODIFICADOR ==========
+            elif 'decodificador' in tipo_equipo:
+                for key, value in row.items():
+                    if key.startswith('decodificador_') and value is not None:
+                        campo_sin_prefijo = key[14:]  # Remover 'decodificador_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== VARIOS ==========
+            elif ('antena' in tipo_equipo or 'bocina' in tipo_equipo or
+                  'plastificadora' in tipo_equipo or 'reconocimiento facial' in tipo_equipo or
+                  'sistema meteorologico' in tipo_equipo or 'teclado lcd' in tipo_equipo or
+                  'varios' in tipo_equipo):
+                
+                for key, value in row.items():
+                    if key.startswith('varios_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'varios_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== CAMARA ==========
+            elif ('camara' in tipo_equipo or 'cámara' in tipo_equipo or
+                  'minidomo' in tipo_equipo):
+                
+                for key, value in row.items():
+                    if key.startswith('camara_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'camara_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== NV_DVR ==========
+            elif ('nvr' in tipo_equipo or 'dvr' in tipo_equipo):
+                for key, value in row.items():
+                    if key.startswith('nv_dvr_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'nv_dvr_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== HUB ==========
+            elif ('hub' in tipo_equipo or 'receptor video' in tipo_equipo):
+                for key, value in row.items():
+                    if key.startswith('hub_') and value is not None:
+                        campo_sin_prefijo = key[4:]  # Remover 'hub_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== RAICECOM ==========
+            elif ('raicecom' in tipo_equipo or 'raisecom' in tipo_equipo):
+                for key, value in row.items():
+                    if key.startswith('raicecom_') and value is not None:
+                        campo_sin_prefijo = key[9:]  # Remover 'raicecom_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== ROUTER/INTERNET ==========
+            elif ('router' in tipo_equipo or 'access point' in tipo_equipo or
+                  'firewall' in tipo_equipo):
+                
+                for key, value in row.items():
+                    if key.startswith('router_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'router_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== SWITCH ==========
+            elif 'switch' in tipo_equipo:
+                for key, value in row.items():
+                    if key.startswith('switch_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'switch_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== TELEFONO ==========
+            elif ('telefono' in tipo_equipo or 'teléfono' in tipo_equipo):
+                for key, value in row.items():
+                    if key.startswith('telefono_') and value is not None:
+                        campo_sin_prefijo = key[9:]  # Remover 'telefono_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== TABLET ==========
+            elif ('tablet' in tipo_equipo):
+                for key, value in row.items():
+                    if key.startswith('tablet_') and value is not None:
+                        campo_sin_prefijo = key[7:]  # Remover 'tablet_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== LECTOR DE CÓDIGOS ==========
+            elif ('lector' in tipo_equipo and ('codigo' in tipo_equipo or 'código' in tipo_equipo)):
+                for key, value in row.items():
+                    if key.startswith('lector_codigos_') and value is not None:
+                        campo_sin_prefijo = key[15:]  # Remover 'lector_codigos_'
+                        equipo[campo_sin_prefijo.lower()] = value
+            
+            # ========== TIPO DESCONOCIDO ==========
+            else:
+                print(f"⚠️  Tipo no reconocido: {tipo_equipo} para serie: {row.get('Serie')}")
+            
+            # 3. Asegurar campos críticos
+            equipo['serie'] = equipo.get('serie', row.get('Serie', ''))
+            equipo['tipo_equipo'] = equipo.get('tipo_equipo', tipo_equipo or 'equipo')
+            equipo['ubicacion'] = equipo.get('ubicacion', row.get('Ubicacion', ''))
+            equipo['responsable'] = equipo.get('responsable', row.get('Responsable', ''))
             equipo['estado'] = equipo.get('estado', 'ACTIVO')
             
-            resultados.append(equipo)
-
-        print(f"🚀 Equipos procesados con TODOS los campos: {len(resultados)}")
-        
-        # Debug: mostrar campos del primer equipo PC (CON VERIFICACIÓN DE NONE)
-        if resultados:
-            primer_pc = None
-            for e in resultados:
-                tipo_equipo = e.get('tipo_equipo')
-                if tipo_equipo and ('cpu' in tipo_equipo or 'pc' in tipo_equipo):
-                    primer_pc = e
-                    break
+            # 4. Manejar campos especiales de ubicación
+            # Para tablas que usan 'ubicacion' en lugar de 'ubicacion_general'
+            if 'ubicacion' in equipo and 'ubicacion_general' not in equipo:
+                equipo['ubicacion_general'] = equipo['ubicacion']
             
-            if primer_pc:
-                print(f"🔍 Primer equipo PC campos: {len(primer_pc)} campos")
-                campos_pc = [k for k in primer_pc.keys() if not k.startswith('_')]
-                print(f"📋 Campos disponibles: {campos_pc[:20]}...")  # Mostrar primeros 20 campos
-                
-                # Debug específico: verificar campos de PC
-                campos_importantes = ['nombre_equipo', 'tipo_equipo', 'ip', 'ubicacion_especifica', 
-                                    'area_dependiente', 'sistema_operativo', 'ram', 'disco_duro']
-                print("🔍 Campos importantes de PC:")
+            resultados.append(equipo)
+        
+        # Estadísticas
+        tipos_count = {}
+        for e in resultados:
+            tipo = e.get('tipo_equipo', 'SIN_TIPO')
+            tipos_count[tipo] = tipos_count.get(tipo, 0) + 1
+        
+        print("\n📊 RESUMEN POR TIPO:")
+        for tipo, cantidad in sorted(tipos_count.items()):
+            print(f"   • {tipo}: {cantidad} equipos")
+        
+        # Debug: mostrar que campos se están trayendo
+        print("\n🔍 VERIFICACIÓN DE CAMPOS:")
+        tipos_procesados = set()
+        for e in resultados[:10]:  # Solo primeros 10 para debug
+            tipo = e.get('tipo_equipo', 'SIN_TIPO')
+            if tipo not in tipos_procesados:
+                tipos_procesados.add(tipo)
+                campos = list(e.keys())
+                print(f"\n   {tipo}:")
+                print(f"   • Total campos: {len(campos)}")
+                print(f"   • Campos importantes: ", end="")
+                campos_importantes = ['serie', 'nombre_equipo', 'marca', 'modelo', 'ip', 'ubicacion', 'observaciones']
                 for campo in campos_importantes:
-                    valor = primer_pc.get(campo, 'NO EXISTE')
-                    print(f"   {campo}: {valor}")
+                    if campo in e:
+                        print(f"{campo} ✓ ", end="")
+                print()
         
         return resultados
 
     except Exception as e:
         print(f"❌ Error en listar_equipos_activos: {str(e)}")
         import traceback
-        print(f"🔍 Traceback: {traceback.format_exc()}")
+        traceback.print_exc()
         return []
     finally:
         try:
@@ -413,6 +770,7 @@ def listar_equipos_activos():
         except:
             pass
 
+        
 #---------------------------------------------------------------------------------------------------------------
 
 def buscar_equipos_por_responsable(responsable):
