@@ -405,6 +405,7 @@ class Decodificadores:
                  marca=None,
                  ubicacion_especifica=None,
                  ubicacion=None,
+                 novedad='PENDIENTE',
                  observaciones=None,
                  ):
         
@@ -418,6 +419,7 @@ class Decodificadores:
         self.marca = marca
         self.ubicacion_especifica = ubicacion_especifica
         self.ubicacion = ubicacion
+        self.novedad = novedad
         self.observaciones = observaciones  
 
 
@@ -442,6 +444,7 @@ class Varios:
                  ubicacion_especifica=None,
                  ubicacion=None,
                  dependencia=None,
+                 novedad='PENDIENTE',
                  observaciones=None,
 ):
         
@@ -456,6 +459,7 @@ class Varios:
         self.ubicacion_especifica = ubicacion_especifica
         self.ubicacion = ubicacion
         self.dependencia = dependencia
+        self.novedad = novedad
         self.observaciones = observaciones
         
     def validar(self):
@@ -551,6 +555,7 @@ class HUB:
                  tipo_equipo='HUB_RECEPTOR_VIDEO',
                  marca=None,
                  modelo=None,
+                 novedad='PENDIENTE',
                  observaciones=None,
                  ):
         
@@ -564,6 +569,7 @@ class HUB:
         self.tipo_equipo = tipo_equipo
         self.marca = marca
         self.modelo = modelo
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones
 
     def validar(self):
@@ -585,6 +591,7 @@ class raicecom:
                  tipo_equipo='RAICECOM',
                  marca=None,
                  modelo=None,
+                 novedad='PENDIENTE',
                  observaciones=None,
                  ):
         
@@ -598,6 +605,7 @@ class raicecom:
         self.tipo_equipo = tipo_equipo
         self.marca = marca
         self.modelo = modelo
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones    
     
     def validar(self):
@@ -619,6 +627,7 @@ class router_internet:
                  tipo_equipo='ROUTER_INTERNET',
                  marca=None,
                  modelo=None,
+                 novedad='PENDIENTE',
                  observaciones=None,
                  ):
         
@@ -632,6 +641,7 @@ class router_internet:
         self.tipo_equipo = tipo_equipo
         self.marca = marca
         self.modelo = modelo
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones
 
     def validar(self):
@@ -651,10 +661,12 @@ class switch:
                  ip=None,
                  placa=None,
                  placa_homologada=None,
+                 tipo_equipo='SWITCH',
                  marca=None,
                  modelo=None,
                  sistema_operativo=None,
                  verificado=None,
+                 novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
                  observaciones=None,
                  ):
         
@@ -666,10 +678,12 @@ class switch:
         self.ip = ip
         self.placa = placa
         self.placa_homologada = placa_homologada
+        self.tipo_equipo='SWITCH',
         self.marca = marca
         self.modelo = modelo
         self.sistema_operativo = sistema_operativo
         self.verificado = verificado
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones
 
     def validar(self):
@@ -695,6 +709,7 @@ class telefonos:
                  nombre_responsable=None,
                  area_dependiente=None,
                  estado=None,
+                 novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
                  observaciones=None,
                  ):
         
@@ -712,6 +727,7 @@ class telefonos:
         self.nombre_responsable = nombre_responsable
         self.area_dependiente = area_dependiente
         self.estado = estado
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones
 
     def validar(self):      
@@ -780,6 +796,7 @@ class tablets:
         self.area_dependiente = area_dependiente
         self.estado = estado
         self.verificado_por_activos = verificado_por_activos
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones
     
     def validar(self):
@@ -806,6 +823,7 @@ class lector_codigos:
                  nombre_responsable=None,
                  acta_entrega=None,   # <-- aquí va la coma
                  traslado=None,
+                 novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
                  observaciones=None,
                  ):
         self.serie = serie
@@ -823,4 +841,5 @@ class lector_codigos:
         self.nombre_responsable = nombre_responsable
         self.acta_entrega = acta_entrega
         self.traslado = traslado
+        self.novedad='PENDIENTE',          # Estado inicial de novedades, por defecto 'PENDIENTE'
         self.observaciones = observaciones

@@ -13,10 +13,17 @@ from services.equipos_service import (
     listar_equipos_activos,
     buscar_equipos_por_responsable,
     detalle_equipo_por_serie,
-    guardar_equipo,            # <-- agregado
-    completar_registro,        # <-- agregado
-    actualizar_equipo,         # <-- agregado
-    registrar_baja_equipo      # <-- agregado (debe existir en equipos_service)
+    guardar_equipo,
+    completar_registro,
+    actualizar_equipo,
+    registrar_baja_equipo,
+    
+  
+ 
+    
+    # Estas funciones NO las importes porque NO existen
+    # sincronizar_radios_faltantes,      # ← NO EXISTE
+    # verificar_integridad_radios,       # ← NO EXISTE
 )
 
 api_blueprint = Blueprint('api', __name__)
@@ -757,6 +764,7 @@ def obtener_estadisticas_pendientes():
 
 
 
+#-------------------------------------------------------------------
 
 @api_blueprint.route('/equipos-pendientes', methods=['GET'])
 #@jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
@@ -894,6 +902,54 @@ def obtener_equipos_pendientes():
         return jsonify({"error": f"Error al obtener equipos pendientes: {str(e)}"}), 500
 
 
+# ====================================================================
+# ENDPOINT PARA EQUIPOS DE BAJA (NUEVO)
+# ====================================================================
+
+@api_blueprint.route('/equipos-baja', methods=['GET'])
+# @jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
+def get_equipos_baja():
+    """
+    Devuelve lista de equipos dados de baja.
+    Usa la función existente listar_equipos_baja() del servicio.
+    """
+    try:
+        from services.equipos_service import listar_equipos_baja
+        
+        equipos_baja = listar_equipos_baja()
+        
+        current_app.logger.info(f"[API] /equipos-baja -> {len(equipos_baja)} registros")
+        
+        # Procesar los datos para el frontend
+        equipos_procesados = []
+        for equipo in equipos_baja:
+            equipo_procesado = {
+                "serie": equipo.get("Serie") or equipo.get("serie") or "",
+                "tipo_equipo": equipo.get("Tipo_Equipo") or equipo.get("tipo_equipo") or "EQUIPO",
+                "marca": equipo.get("Marca") or equipo.get("marca") or "NO ESPECIFICADA",
+                "modelo": equipo.get("Modelo") or equipo.get("modelo") or "NO ESPECIFICADO",
+                "ubicacion": equipo.get("Ubicacion") or equipo.get("ubicacion") or "NO ESPECIFICADA",
+                "ubicacion_anterior": equipo.get("Ubicacion_Anterior") or equipo.get("ubicacion_anterior") or equipo.get("Ubicacion") or "NO ESPECIFICADA",
+                "responsable": equipo.get("Responsable") or equipo.get("responsable") or "NO ASIGNADO",
+                "fecha_baja": equipo.get("Fecha_Baja") or equipo.get("fecha_baja") or None,
+                "estado_baja": "Baja total",  # Por defecto, ya que están en tabla de bajas
+                "motivo_baja": equipo.get("Motivo_Baja") or equipo.get("motivo_baja") or "",
+                "equipo_reemplazo": equipo.get("Equipo_Reemplazo") or equipo.get("equipo_reemplazo") or None,
+                "estado": "BAJA",
+                "placa": equipo.get("Placa") or equipo.get("placa") or None,
+                "observaciones": equipo.get("Observaciones") or equipo.get("observaciones") or "",
+                "foto_url": equipo.get("foto_url") or None
+            }
+            equipos_procesados.append(equipo_procesado)
+        
+        return jsonify(equipos_procesados), 200
+        
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/equipos-baja: {str(e)}")
+        return jsonify({"error": f"Error al obtener equipos de baja: {str(e)}"}), 500
+
+
+#-------------------------------------------------------------------
 
 
 @api_blueprint.route('/debug-equipos', methods=['GET'])
@@ -923,11 +979,8 @@ def debug_equipos():
 
 
 
-
-
-
 # ====================================================================
-# EXPORT DEL BLUEPRINT (MANTENER)
+# ENDPOINTS NUEVOS PARA DIAGNÓSTICO Y CORRECCIÓN ESPECÍFICA
 # ====================================================================
 
 
@@ -935,4 +988,147 @@ def debug_equipos():
 
 
 
-# No es necesario exportar nada más, Flask maneja el blueprint
+# ====================================================================
+# ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
+# 
+@api_blueprint.route('/correccion/rapida', methods=['POST'])
+def api_correccion_rapida():
+    """
+    Corrección rápida solo para monitores y cámaras
+    """
+    try:
+        resultado = corregir_solo_monitores_y_camaras()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/correccion/rapida: {str(e)}")
+        return jsonify({"error": f"Error en corrección rápida: {str(e)}"}), 500
+
+
+
+@api_blueprint.route('/correccion/exacta', methods=['POST'])
+def api_correccion_exacta_monitores():  # <-- Cambia el nombre aquí
+    """
+    Corrección EXACTA según lista oficial
+    """
+    try:
+        resultado = corregir_exactamente_segun_lista_oficial()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/correccion/exacta: {str(e)}")
+        return jsonify({"error": f"Error en corrección exacta: {str(e)}"}), 500
+
+
+
+
+@api_blueprint.route('/diagnostico/camaras-especifico', methods=['GET'])
+def api_diagnostico_camaras_especifico():
+    """
+    Diagnóstico ESPECÍFICO para encontrar las 8 cámaras faltantes
+    """
+    try:
+        from services.equipos_service import diagnosticar_camaras_problema
+        resultado = diagnosticar_camaras_problema()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/diagnostico/camaras-especifico: {str(e)}")
+        return jsonify({"error": f"Error en diagnóstico específico de cámaras: {str(e)}"}), 500
+
+@api_blueprint.route('/correccion/camaras-auto', methods=['POST'])
+def api_correccion_camaras_auto():
+    """
+    Corrección automática de cámaras faltantes
+    """
+    try:
+        from services.equipos_service import corregir_camaras_faltantes_automatico
+        resultado = corregir_camaras_faltantes_automatico()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/correccion/camaras-auto: {str(e)}")
+        return jsonify({"error": f"Error en corrección automática de cámaras: {str(e)}"}), 500
+
+
+
+@api_blueprint.route('/diagnostico/camaras-especial', methods=['GET'])
+def api_diagnostico_camaras_especial():
+    """
+    Diagnóstico ESPECIAL detallado para cámaras
+    """
+    try:
+        from services.equipos_service import diagnosticar_camaras_detallado_especial
+        resultado = diagnosticar_camaras_detallado_especial()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/diagnostico/camaras-especial: {str(e)}")
+        return jsonify({"error": f"Error en diagnóstico especial de cámaras: {str(e)}"}), 500
+
+
+
+@api_blueprint.route('/diagnostico/radios-duplicados', methods=['GET'])
+def api_diagnostico_radios_duplicados():
+    """
+    Diagnóstico de radios duplicados (solo información)
+    """
+    try:
+        from services.equipos_service import diagnosticar_radios_duplicados_sin_eliminar
+        resultado = diagnosticar_radios_duplicados_sin_eliminar()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/diagnostico/radios-duplicados: {str(e)}")
+        return jsonify({"error": f"Error en diagnóstico de radios: {str(e)}"}), 500
+
+@api_blueprint.route('/correccion/radios-duplicados', methods=['POST'])
+def api_correccion_radios_duplicados():
+    """
+    Corrección automática de radios duplicados
+    """
+    try:
+        from services.equipos_service import diagnosticar_y_corregir_radios_duplicados
+        resultado = diagnosticar_y_corregir_radios_duplicados()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/correccion/radios-duplicados: {str(e)}")
+        return jsonify({"error": f"Error en corrección de radios: {str(e)}"}), 500
+
+
+
+
+
+# Crear un Blueprint para diagnóstico
+
+
+
+
+# ====================================================================
+# ENDPOINTS PARA RADIOS GENERALES
+# ====================================================================
+
+@api_blueprint.route('/diagnostico/radios-generales', methods=['GET'])
+def api_diagnostico_radios_generales():
+    """
+    Diagnóstico específico de radios generales (no seguridad)
+    """
+    try:
+        from services.equipos_service import diagnosticar_radios_generales
+        resultado = diagnosticar_radios_generales()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/diagnostico/radios-generales: {str(e)}")
+        return jsonify({"error": f"Error en diagnóstico de radios generales: {str(e)}"}), 500
+
+@api_blueprint.route('/correccion/radios-generales', methods=['POST'])
+def api_correccion_radios_generales():
+    """
+    Corrección de duplicados en radios generales
+    """
+    try:
+        from services.equipos_service import eliminar_duplicados_radios_generales
+        resultado = eliminar_duplicados_radios_generales()
+        return jsonify(resultado), 200
+    except Exception as e:
+        current_app.logger.error(f"Error en /api/correccion/radios-generales: {str(e)}")
+        return jsonify({"error": f"Error en corrección de radios generales: {str(e)}"}), 500
+
+
+# ====================================================================
+# ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
+# ====================================================================
