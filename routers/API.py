@@ -1,6 +1,7 @@
 import os
 import uuid
 import traceback                            # <-- agregado
+import json  # ✅ ¡AGREGA ESTA LÍNEA!
 from flask import Blueprint, request, jsonify, send_file, current_app
 from io import BytesIO
 from werkzeug.utils import secure_filename
@@ -224,7 +225,6 @@ class Equipo:
 # ====================================================================
 
 @api_blueprint.route('/registrar-rapido', methods=['POST'])
-#@jwt_required()
 def registrar_rapido():
     """
     Registra un equipo con datos mínimos obligatorios.
@@ -326,32 +326,190 @@ def get_equipo_por_serie(serie):
         current_app.logger.error(f"Error en /equipos/{serie}: {e}")
         return jsonify({"error": "Error al obtener detalle de equipo"}), 500
 
+# ====================================================================
+
 @api_blueprint.route('/equipos/<serie>', methods=['PUT'])
 #@jwt_required()
 def put_equipo(serie):
     """
-    Actualiza información de un equipo específico identificado por su serie.
-    Espera datos JSON con nueva ubicación, responsable y foto_url.
+    Actualiza COMPLETAMENTE un equipo en todas sus tablas.
     """
     try:
         data = request.json
-        nueva_ubicacion = data.get("nueva_ubicacion")
-        responsable = data.get("responsable")
-        foto_url = data.get("foto_url")
-
-        if not nueva_ubicacion or not responsable:
-            return jsonify({"error": "Faltan datos para actualizar equipo"}), 400
-
-        resultado = actualizar_equipo(serie, nueva_ubicacion, responsable, foto_url)
-
-        if "error" in resultado:
-            return jsonify(resultado), 500
-        return jsonify(resultado), 200
+        print(f"🔄 ACTUALIZANDO EQUIPO {serie}:", json.dumps(data, indent=2))
+        
+        if not data:
+            return jsonify({"error": "No se recibieron datos JSON"}), 400
+        
+        from db.connection import get_connection
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor(dictionary=True)
+        
+        # 🔍 1. Verificar que el equipo existe y obtener su tipo
+        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
+        equipo_existente = cursor.fetchone()
+        
+        if not equipo_existente:
+            cursor.close()
+            conn.close()
+            return jsonify({"error": f"No se encontró el equipo con serie {serie}"}), 404
+        
+        tipo_equipo = equipo_existente['Tipo_Equipo']
+        print(f"📋 Equipo encontrado: {serie} - Tipo: {tipo_equipo}")
+        
+        # 📝 2. ACTUALIZAR TABLA PRINCIPAL (Equipos)
+        print(f"📝 2. Actualizando tabla Equipos")
+        
+        # Campos que se pueden actualizar en Equipos
+        campos_equipos = [
+            'Marca', 'Modelo', 'Ubicacion', 'Responsable', 'Estado',
+            'foto_url', 'Placa', 'Placa_2014', 'Placa_Homologada',
+            'Nombre_Equipo', 'Estado_Registro'
+        ]
+        
+        actualizaciones_equipos = []
+        valores_equipos = []
+        
+        for campo in campos_equipos:
+            campo_lower = campo.lower()
+            if campo_lower in data and data[campo_lower] is not None:
+                actualizaciones_equipos.append(f"{campo} = %s")
+                valores_equipos.append(data[campo_lower])
+        
+        if actualizaciones_equipos:
+            sql_equipos = f"UPDATE Equipos SET {', '.join(actualizaciones_equipos)} WHERE Serie = %s"
+            valores_equipos.append(serie)
+            
+            print(f"📝 SQL Equipos: {sql_equipos}")
+            print(f"📝 Valores: {valores_equipos}")
+            
+            cursor.execute(sql_equipos, tuple(valores_equipos))
+            print(f"✅ 2. Tabla Equipos actualizada")
+        
+        # 📝 3. ACTUALIZAR TABLA ESPECÍFICA
+        print(f"📝 3. Actualizando tabla específica para {tipo_equipo}")
+        
+        # Mapeo de tipo_equipo a tabla específica (igual que en registro)
+        mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
+        
+        tabla_especifica = mapeo_tablas.get(tipo_equipo.upper())
+        
+        if tabla_especifica:
+            try:
+                # Obtener estructura de la tabla específica
+                cursor.execute(f"DESCRIBE {tabla_especifica}")
+                estructura_tabla = cursor.fetchall()
+                columnas_tabla = [col['Field'] for col in estructura_tabla]
+                
+                # Mapeo de campos comunes para actualizar
+                mapeo_campos_actualizar = {
+                    'ip': 'IP',
+                    'observaciones': 'Observaciones',
+                    'ubicacion_especifica': 'Ubicacion_Especifica',
+                    'novedad': 'Novedad',
+                    'responsable': 'Nombre_Responsable',
+                    'nombre_responsable': 'Nombre_Responsable',
+                    'area_dependiente': 'Area_Dependiente',
+                    'estado': 'Estado',
+                    'marca': 'Marca',
+                    'modelo': 'Modelo',
+                    'tipo_equipo': 'Tipo_Equipo',
+                    'placa': 'Placa',
+                    'placa_2014': 'Placa_2014',
+                    'placa_homologada': 'Placa_Homologada',
+                    'nombre_equipo': 'Nombre_Equipo',
+                    'usuario_red': 'Usuario_Red',
+                    'sistema_operativo': 'Sistema_Operativo',
+                    'office': 'Office',
+                    'ram': 'Ram',
+                    'disco_duro': 'Disco_Duro',
+                    'foto_url': 'foto_url'
+                }
+                
+                actualizaciones_especificas = []
+                valores_especificos = []
+                
+                for campo_frontend, campo_bd in mapeo_campos_actualizar.items():
+                    if campo_bd in columnas_tabla and campo_frontend in data and data[campo_frontend] is not None:
+                        actualizaciones_especificas.append(f"{campo_bd} = %s")
+                        valores_especificos.append(data[campo_frontend])
+                
+                if actualizaciones_especificas:
+                    sql_especifico = f"UPDATE {tabla_especifica} SET {', '.join(actualizaciones_especificas)} WHERE Serie = %s"
+                    valores_especificos.append(serie)
+                    
+                    print(f"📝 SQL {tabla_especifica}: {sql_especifico}")
+                    print(f"📝 Valores: {valores_especificos}")
+                    
+                    cursor.execute(sql_especifico, tuple(valores_especificos))
+                    print(f"✅ 3. Tabla {tabla_especifica} actualizada")
+                else:
+                    print(f"ℹ️  No hay campos específicos para actualizar en {tabla_especifica}")
+                    
+            except Exception as e:
+                print(f"⚠️  Error actualizando {tabla_especifica}: {str(e)}")
+                # Continuar aunque falle la tabla específica
+        
+        # ✅ Confirmar transacción
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        print(f"🎉 Equipo {serie} actualizado exitosamente")
+        
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} actualizado exitosamente",
+            "serie": serie,
+            "tipo_equipo": tipo_equipo,
+            "actualizado_en": {
+                "tabla_principal": len(actualizaciones_equipos) > 0,
+                "tabla_especifica": len(actualizaciones_especificas) > 0 if 'actualizaciones_especificas' in locals() else False
+            }
+        }), 200
+        
     except Exception as e:
-        current_app.logger.error(f"Error inesperado en /api/equipos PUT: {str(e)}")
-        raise e
+        print(f"❌ ERROR actualizando equipo: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Revertir cambios si hay error
+        try:
+            if 'conn' in locals() and conn:
+                conn.rollback()
+                if 'cursor' in locals():
+                    cursor.close()
+                conn.close()
+        except:
+            pass
+        
+        return jsonify({
+            "error": f"Error al actualizar equipo: {str(e)}",
+            "detalle": traceback.format_exc() if current_app.debug else None
+        }), 500
 
-
+# ====================================================================
 
 
 @api_blueprint.route('/equipos/<serie>', methods=['DELETE'])
@@ -1129,6 +1287,272 @@ def api_correccion_radios_generales():
         return jsonify({"error": f"Error en corrección de radios generales: {str(e)}"}), 500
 
 
+
+#==========================================================================================================
+
+@api_blueprint.route('/equipos/registro-universal', methods=['POST'])
+#@jwt_required()
+def registrar_equipo_universal():
+    """
+    Endpoint INTELIGENTE para registrar equipos según tu estructura REAL.
+    Guarda en Equipos (campos básicos) y en tabla específica (campos detallados).
+    """
+    try:
+        data = request.json
+        print("📦 REGISTRO UNIVERSAL - Datos recibidos:", json.dumps(data, indent=2))
+        
+        if not data:
+            return jsonify({"error": "No se recibieron datos JSON"}), 400
+        
+        # Validar campos mínimos
+        if not data.get('serie'):
+            return jsonify({"error": "El campo 'serie' es obligatorio"}), 400
+        if not data.get('tipo_equipo'):
+            return jsonify({"error": "El campo 'tipo_equipo' es obligatorio"}), 400
+        
+        serie = data.get('serie')
+        tipo_equipo = data.get('tipo_equipo')
+        
+        # 🔍 Verificar si el equipo ya existe
+        from db.connection import get_connection
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT COUNT(*) as count FROM Equipos WHERE Serie = %s", (serie,))
+        existe = cursor.fetchone()['count'] > 0
+        
+        if existe:
+            cursor.close()
+            conn.close()
+            return jsonify({"error": f"Ya existe un equipo con la serie {serie}"}), 409
+        
+        # 📝 1. INSERTAR EN TABLA PRINCIPAL (Equipos) - SOLO CAMPOS BÁSICOS
+        print(f"📝 1. Insertando en tabla Equipos (básicos): {serie} - {tipo_equipo}")
+        
+        # Mapeo de campos básicos para tabla Equipos (SIN DUPLICADOS)
+        campos_basicos = {
+            'serie': 'Serie',
+            'tipo_equipo': 'Tipo_Equipo',
+            'marca': 'Marca',
+            'modelo': 'Modelo',
+            'ubicacion': 'Ubicacion',  # PRIMERA OPCIÓN
+            'ubicacion_general': 'Ubicacion',  # SEGUNDA OPCIÓN (misma columna)
+            'placa': 'Placa',
+            'placa_2014': 'Placa_2014',
+            'placa_homologada': 'Placa_Homologada',
+            'nombre_equipo': 'Nombre_Equipo',
+            'estado': 'Estado'
+        }
+        
+        campos_equipos = []
+        valores_equipos = []
+        columnas_usadas = set()  # Para evitar duplicados
+        
+        # Función para agregar campo si no está duplicado
+        def agregar_campo_si_no_duplicado(campo_bd, valor):
+            if campo_bd not in columnas_usadas:
+                campos_equipos.append(campo_bd)
+                valores_equipos.append(valor)
+                columnas_usadas.add(campo_bd)
+                return True
+            return False
+        
+        # ✅ PRIORIDAD 1: Campos obligatorios
+        agregar_campo_si_no_duplicado('Serie', serie)
+        agregar_campo_si_no_duplicado('Tipo_Equipo', tipo_equipo)
+        
+        # ✅ PRIORIDAD 2: Campos de datos (evitar duplicados de Ubicacion)
+        for campo_frontend, campo_bd in campos_basicos.items():
+            if campo_frontend in data and data[campo_frontend]:
+                # Si es 'Ubicacion' y ya la agregamos, saltar
+                if campo_bd == 'Ubicacion' and 'Ubicacion' in columnas_usadas:
+                    print(f"⚠️  Saltando {campo_frontend} porque Ubicacion ya está agregada")
+                    continue
+                
+                agregar_campo_si_no_duplicado(campo_bd, data[campo_frontend])
+        
+        # ✅ PRIORIDAD 3: Campos con valores por defecto
+        campos_default = {
+            'Estado': 'ACTIVO',
+            'Estado_Registro': 'BORRADOR'
+        }
+        
+        for campo_bd, valor_default in campos_default.items():
+            agregar_campo_si_no_duplicado(campo_bd, valor_default)
+        
+        print(f"📋 Campos finales: {campos_equipos}")
+        print(f"📋 Valores finales: {valores_equipos}")
+        
+        # Construir y ejecutar SQL para Equipos
+        placeholders = ['%s'] * len(campos_equipos)
+        sql_equipos = f"INSERT INTO Equipos ({', '.join(campos_equipos)}) VALUES ({', '.join(placeholders)})"
+        
+        print(f"📝 SQL Equipos: {sql_equipos}")
+        print(f"📝 Valores: {valores_equipos}")
+        
+        cursor.execute(sql_equipos, tuple(valores_equipos))
+        print(f"✅ 1. Insertado en tabla Equipos")
+        
+        # 📝 2. INSERTAR EN TABLA ESPECÍFICA según tipo_equipo
+        print(f"📝 2. Insertando en tabla específica para {tipo_equipo}")
+        
+        # Mapeo de tipo_equipo a tabla específica
+        mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
+        
+        tabla_especifica = mapeo_tablas.get(tipo_equipo.upper())
+        
+        if tabla_especifica:
+            try:
+                # Obtener estructura de la tabla específica
+                cursor.execute(f"DESCRIBE {tabla_especifica}")
+                estructura_tabla = cursor.fetchall()
+                columnas_tabla = [col['Field'] for col in estructura_tabla]
+                
+                print(f"📋 Columnas en {tabla_especifica}: {columnas_tabla}")
+                
+                # Preparar campos para la tabla específica
+                campos_especificos = []
+                valores_especificos = []
+                
+                # Siempre incluir Serie
+                if 'Serie' in columnas_tabla:
+                    campos_especificos.append('Serie')
+                    valores_especificos.append(serie)
+                
+                # Mapeo de campos comunes
+                mapeo_campos_comunes = {
+                    'ip': 'IP',
+                    'observaciones': 'Observaciones',
+                    'ubicacion_especifica': 'Ubicacion_Especifica',
+                    'novedad': 'Novedad',
+                    'responsable': 'Nombre_Responsable',
+                    'nombre_responsable': 'Nombre_Responsable',
+                    'area_dependiente': 'Area_Dependiente',
+                    'estado': 'Estado',
+                    'marca': 'Marca',
+                    'modelo': 'Modelo',
+                    'tipo_equipo': 'Tipo_Equipo',
+                    'placa': 'Placa',
+                    'placa_2014': 'Placa_2014',
+                    'placa_homologada': 'Placa_Homologada',
+                    'nombre_equipo': 'Nombre_Equipo'
+                }
+                
+                # Agregar campos que existen en la tabla y vienen en los datos
+                for campo_frontend, campo_bd in mapeo_campos_comunes.items():
+                    if campo_bd in columnas_tabla and campo_frontend in data and data[campo_frontend]:
+                        campos_especificos.append(campo_bd)
+                        valores_especificos.append(data[campo_frontend])
+                
+                # Para PC específicamente, agregar campos extra
+                if tipo_equipo.upper() == 'PC':
+                    campos_pc_especiales = {
+                        'usuario_red': 'Usuario_Red',
+                        'sistema_operativo': 'Sistema_Operativo',
+                        'office': 'Office',
+                        'ram': 'Ram',
+                        'disco_duro': 'Disco_Duro'
+                    }
+                    
+                    for campo_frontend, campo_bd in campos_pc_especiales.items():
+                        if campo_bd in columnas_tabla and campo_frontend in data and data[campo_frontend]:
+                            campos_especificos.append(campo_bd)
+                            valores_especificos.append(data[campo_frontend])
+                
+                # Solo insertar si hay campos además de Serie
+                if len(campos_especificos) > 1:
+                    placeholders_especificos = ['%s'] * len(campos_especificos)
+                    sql_especifico = f"""
+                    INSERT INTO {tabla_especifica} ({', '.join(campos_especificos)})
+                    VALUES ({', '.join(placeholders_especificos)})
+                    """
+                    
+                    print(f"📝 SQL {tabla_especifica}: {sql_especifico}")
+                    print(f"📝 Valores: {valores_especificos}")
+                    
+                    cursor.execute(sql_especifico, tuple(valores_especificos))
+                    print(f"✅ 2. Insertado en {tabla_especifica}")
+                else:
+                    print(f"ℹ️  No hay datos específicos para insertar en {tabla_especifica}, solo Serie")
+                    
+                    # Insertar solo Serie si la tabla lo requiere
+                    if 'Serie' in columnas_tabla:
+                        cursor.execute(f"INSERT INTO {tabla_especifica} (Serie) VALUES (%s)", (serie,))
+                        print(f"✅ 2. Insertado solo Serie en {tabla_especifica}")
+                
+            except Exception as e:
+                print(f"⚠️  Error insertando en {tabla_especifica}: {str(e)}")
+                print(f"⚠️  Continuando sin tabla específica (equipo ya está en tabla principal)")
+                # NO hacemos rollback, dejamos que continúe
+        
+        # ✅ Confirmar transacción
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        print(f"🎉 Equipo {serie} registrado exitosamente")
+        
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} registrado exitosamente",
+            "serie": serie,
+            "tipo_equipo": tipo_equipo,
+            "guardado_en": {
+                "tabla_principal": True,
+                "tabla_especifica": tabla_especifica if tabla_especifica else False
+            },
+            "estado_registro": "BORRADOR",
+            "nota": "Puedes editar el equipo para completar la información faltante"
+        }), 201
+        
+    except Exception as e:
+        print(f"❌ ERROR en registro universal: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Revertir cambios si hay error
+        try:
+            if 'conn' in locals() and conn:
+                conn.rollback()
+                if 'cursor' in locals():
+                    cursor.close()
+                conn.close()
+        except:
+            pass
+        
+        return jsonify({
+            "error": f"Error al registrar equipo: {str(e)}",
+            "detalle": traceback.format_exc() if current_app.debug else None
+        }), 500
+
+#---------
+
+
+
+
 # ====================================================================
 # ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
 # ====================================================================
+
+
+
