@@ -335,8 +335,19 @@ def put_equipo(serie):
     Actualiza COMPLETAMENTE un equipo en todas sus tablas.
     """
     try:
+        import traceback
+        
         data = request.json
-        print(f"🔄 ACTUALIZANDO EQUIPO {serie}:", json.dumps(data, indent=2))
+        print(f"🔄 ACTUALIZANDO EQUIPO {serie}")
+        print(f"📦 Datos recibidos ({len(data)} campos):")
+        
+        # Imprimir solo primeros 10 campos para no saturar
+        for i, (key, value) in enumerate(data.items()):
+            if i < 10:
+                print(f"   - {key}: {value}")
+            elif i == 10:
+                print(f"   - ... y {len(data) - 10} campos más")
+                break
         
         if not data:
             return jsonify({"error": "No se recibieron datos JSON"}), 400
@@ -363,22 +374,63 @@ def put_equipo(serie):
         # 📝 2. ACTUALIZAR TABLA PRINCIPAL (Equipos)
         print(f"📝 2. Actualizando tabla Equipos")
         
-        # Campos que se pueden actualizar en Equipos
-        campos_equipos = [
-            'Marca', 'Modelo', 'Ubicacion', 'Responsable', 'Estado',
-            'foto_url', 'Placa', 'Placa_2014', 'Placa_Homologada',
-            'Nombre_Equipo', 'Estado_Registro'
-        ]
-        
+        # ✅ CORREGIDO: Inicializar las listas ANTES de usarlas
         actualizaciones_equipos = []
         valores_equipos = []
         
-        for campo in campos_equipos:
-            campo_lower = campo.lower()
-            if campo_lower in data and data[campo_lower] is not None:
-                actualizaciones_equipos.append(f"{campo} = %s")
-                valores_equipos.append(data[campo_lower])
+        # Mapeo CORREGIDO para tabla Equipos - SOLO CAMPOS QUE EXISTEN
+        mapeo_campos_equipos = {
+            'marca': 'Marca',
+            'modelo': 'Modelo',
+            'ubicacion': 'Ubicacion',
+            'ubicacion_general': 'Ubicacion',  # Misma columna que ubicacion
+            'responsable': 'Responsable',
+            'estado': 'Estado',
+            'foto_url': 'foto_url',
+            'placa': 'Placa',
+            'placa_2014': 'Placa_2014',
+            'placa_homologada': 'Placa_Homologada',
+            'nombre_equipo': 'Nombre_Equipo',
+            'estado_registro': 'Estado_Registro'
+            # NOTA: 'ip' NO está aquí porque no existe en Equipos
+        }
         
+        # ✅ CORREGIDO: Evitar duplicados de Ubicacion
+        ubicacion_agregada = False
+        
+        for campo_frontend, campo_bd in mapeo_campos_equipos.items():
+            if campo_frontend in data and data[campo_frontend] is not None:
+                valor = data[campo_frontend]
+                
+                # ✅ CORRECCIÓN: Limpiar estado si tiene emojis
+                if campo_bd == 'Estado' and isinstance(valor, str):
+                    # Remover emojis comunes
+                    emojis_a_remover = ['🟡', '✅', '❌', '🚩', '🔧', '⚡', '🔄']
+                    for emoji in emojis_a_remover:
+                        valor = valor.replace(emoji, '')
+                    valor = valor.strip()
+                    
+                    # Si quedó vacío o es un estado inválido, usar PENDIENTE
+                    if not valor or valor.lower() not in ['activo', 'inactivo', 'pendiente', 'baja', 'mantenimiento']:
+                        valor = 'PENDIENTE'
+                    else:
+                        # Poner en mayúsculas
+                        valor = valor.upper()
+                
+                # Si es Ubicacion y ya la agregamos, saltar
+                if campo_bd == 'Ubicacion' and ubicacion_agregada:
+                    print(f"⚠️  Saltando {campo_frontend} porque Ubicacion ya está agregada")
+                    continue
+                
+                # Si es Ubicacion, marcar como agregada
+                if campo_bd == 'Ubicacion':
+                    ubicacion_agregada = True
+                
+                actualizaciones_equipos.append(f"{campo_bd} = %s")
+                valores_equipos.append(valor)
+                print(f"   ✓ Agregando {campo_bd} = '{valor}'")
+        
+        # ✅ CORREGIDO: Verificar que haya algo que actualizar
         if actualizaciones_equipos:
             sql_equipos = f"UPDATE Equipos SET {', '.join(actualizaciones_equipos)} WHERE Serie = %s"
             valores_equipos.append(serie)
@@ -387,12 +439,14 @@ def put_equipo(serie):
             print(f"📝 Valores: {valores_equipos}")
             
             cursor.execute(sql_equipos, tuple(valores_equipos))
-            print(f"✅ 2. Tabla Equipos actualizada")
+            print(f"✅ 2. Tabla Equipos actualizada ({len(actualizaciones_equipos)} campos)")
+        else:
+            print(f"ℹ️  No hay campos para actualizar en tabla Equipos")
         
         # 📝 3. ACTUALIZAR TABLA ESPECÍFICA
         print(f"📝 3. Actualizando tabla específica para {tipo_equipo}")
         
-        # Mapeo de tipo_equipo a tabla específica (igual que en registro)
+        # Mapeo de tipo_equipo a tabla específica
         mapeo_tablas = {
             'PC': 'PC',
             'RADIO': 'Radios',
@@ -422,7 +476,9 @@ def put_equipo(serie):
                 estructura_tabla = cursor.fetchall()
                 columnas_tabla = [col['Field'] for col in estructura_tabla]
                 
-                # Mapeo de campos comunes para actualizar
+                print(f"📋 Columnas disponibles en {tabla_especifica}: {columnas_tabla}")
+                
+                # ✅ CORREGIDO: Mapeo para tablas específicas
                 mapeo_campos_actualizar = {
                     'ip': 'IP',
                     'observaciones': 'Observaciones',
@@ -444,16 +500,35 @@ def put_equipo(serie):
                     'office': 'Office',
                     'ram': 'Ram',
                     'disco_duro': 'Disco_Duro',
-                    'foto_url': 'foto_url'
+                    'foto_url': 'foto_url',
+                    'ubicacion': 'Ubicacion_General',
+                    'ubicacion_general': 'Ubicacion_General'
                 }
                 
+                # ✅ CORREGIDO: Inicializar antes de usar
                 actualizaciones_especificas = []
                 valores_especificos = []
                 
                 for campo_frontend, campo_bd in mapeo_campos_actualizar.items():
-                    if campo_bd in columnas_tabla and campo_frontend in data and data[campo_frontend] is not None:
+                    if (campo_bd in columnas_tabla and 
+                        campo_frontend in data and 
+                        data[campo_frontend] is not None and
+                        data[campo_frontend] != ''):
+                        
+                        valor = data[campo_frontend]
+                        
+                        # Limpiar estado si tiene emojis (para tablas específicas también)
+                        if campo_bd == 'Estado' and isinstance(valor, str):
+                            emojis_a_remover = ['🟡', '✅', '❌', '🚩', '🔧', '⚡', '🔄']
+                            for emoji in emojis_a_remover:
+                                valor = valor.replace(emoji, '')
+                            valor = valor.strip()
+                            if not valor:
+                                valor = 'PENDIENTE'
+                        
                         actualizaciones_especificas.append(f"{campo_bd} = %s")
-                        valores_especificos.append(data[campo_frontend])
+                        valores_especificos.append(valor)
+                        print(f"   ✓ Agregando a {tabla_especifica}.{campo_bd} = '{valor}'")
                 
                 if actualizaciones_especificas:
                     sql_especifico = f"UPDATE {tabla_especifica} SET {', '.join(actualizaciones_especificas)} WHERE Serie = %s"
@@ -463,13 +538,13 @@ def put_equipo(serie):
                     print(f"📝 Valores: {valores_especificos}")
                     
                     cursor.execute(sql_especifico, tuple(valores_especificos))
-                    print(f"✅ 3. Tabla {tabla_especifica} actualizada")
+                    print(f"✅ 3. Tabla {tabla_especifica} actualizada ({len(actualizaciones_especificas)} campos)")
                 else:
                     print(f"ℹ️  No hay campos específicos para actualizar en {tabla_especifica}")
                     
             except Exception as e:
                 print(f"⚠️  Error actualizando {tabla_especifica}: {str(e)}")
-                # Continuar aunque falle la tabla específica
+                # Continuar aunque falle la tabla específica (el equipo ya se actualizó en tabla principal)
         
         # ✅ Confirmar transacción
         conn.commit()
@@ -491,7 +566,6 @@ def put_equipo(serie):
         
     except Exception as e:
         print(f"❌ ERROR actualizando equipo: {str(e)}")
-        import traceback
         traceback.print_exc()
         
         # Revertir cambios si hay error
@@ -1553,6 +1627,5 @@ def registrar_equipo_universal():
 # ====================================================================
 # ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
 # ====================================================================
-
 
 
