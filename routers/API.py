@@ -1223,6 +1223,8 @@ def debug_equipos():
 # ====================================================================
 # ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
 # 
+
+
 def api_diagnostico_camaras_especifico():
     """
     Diagnóstico ESPECÍFICO para encontrar las 8 cámaras faltantes
@@ -1303,35 +1305,24 @@ def api_correccion_radios_duplicados():
 # ====================================================================
 # ENDPOINTS PARA RADIOS GENERALES
 # ====================================================================
+#---- 
 
-@api_blueprint.route('/diagnostico/radios-generales', methods=['GET'])
-def api_diagnostico_radios_generales():
+@api_blueprint.route('/diagnostico/radios-mezclados', methods=['GET'])
+def api_diagnostico_radios_mezclados():
     """
-    Diagnóstico específico de radios generales (no seguridad)
-    """
-    try:
-        from services.equipos_service import diagnosticar_radios_generales
-        resultado = diagnosticar_radios_generales()
-        return jsonify(resultado), 200
-    except Exception as e:
-        current_app.logger.error(f"Error en /api/diagnostico/radios-generales: {str(e)}")
-        return jsonify({"error": f"Error en diagnóstico de radios generales: {str(e)}"}), 500
-
-@api_blueprint.route('/correccion/radios-generales', methods=['POST'])
-def api_correccion_radios_generales():
-    """
-    Corrección de duplicados en radios generales
+    Endpoint para diagnosticar por qué los radios se están mezclando
     """
     try:
-        from services.equipos_service import eliminar_duplicados_radios_generales
-        resultado = eliminar_duplicados_radios_generales()
+        from services.equipos_service import diagnosticar_radios_mezclados
+        resultado = diagnosticar_radios_mezclados()
         return jsonify(resultado), 200
     except Exception as e:
-        current_app.logger.error(f"Error en /api/correccion/radios-generales: {str(e)}")
-        return jsonify({"error": f"Error en corrección de radios generales: {str(e)}"}), 500
+        print(f"❌ Error en diagnóstico de radios mezclados: {str(e)}")
+        return jsonify({"error": f"Error en diagnóstico: {str(e)}"}), 500
+    
 
 
-
+    
 #==========================================================================================================
 
 @api_blueprint.route('/equipos/registro-universal', methods=['POST'])

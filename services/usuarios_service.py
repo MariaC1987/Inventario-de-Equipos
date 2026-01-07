@@ -86,6 +86,8 @@ def update_user_password(user_id, hashed_password):
         if conn and conn.is_connected():
             conn.close()
 
+#-------------------------------------------------------------------------------------------------
+
 def get_user_by_id(user_id):
     """
     Busca un usuario en la base de datos por su ID.
@@ -111,6 +113,8 @@ def get_user_by_id(user_id):
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+
+#-------------------------------------------------------------------------------------------------
 
 def authenticate_user(username, password):
     """

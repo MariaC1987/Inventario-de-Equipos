@@ -197,117 +197,199 @@ def obtener_datos_tabla_hija(serie, tipo_equipo):
 def determinar_tipo_real(row):
     """
     Determina el tipo real del equipo basado en múltiples criterios
-    VERSIÓN SEGURA (maneja None) - DEL SEGUNDO CÓDIGO MEJORADO
+    VERSIÓN CORREGIDA PARA RADIOS - CON LÓGICA MÁS ESTRICTA
     """
     # Obtener valores SEGUROS (evitar None)
     tipo_original = row.get('Tipo_Equipo')
     if tipo_original is None:
         tipo_original = ''
-    tipo_original_upper = str(tipo_original).upper()
+    tipo_original_upper = str(tipo_original).upper().strip()
     
     serie = row.get('Serie', '')
     
-    # DIAGNÓSTICO para equipos problemáticos
-    debug = False
-    if any(keyword in tipo_original_upper for keyword in ['RAICECOM', 'NVDVR', 'NV_DVR', 'VARIOS', 'HUB', 'SWITCH']):
-        debug = True
+    # DIAGNÓSTICO solo para radios (puedes activar/desactivar)
+    debug_radio = False
+    if 'RADIO' in tipo_original_upper or 'RADIOS' in tipo_original_upper:
+        debug_radio = True
+        #print(f"\n📻 DIAGNÓSTICO RADIO - Serie: {serie}")
+        #print(f"   Tipo original: '{tipo_original}' -> '{tipo_original_upper}'")
     
-    # 1. DETECCIÓN POR CAMPOS ESPECÍFICOS (manejar None seguramente)
+    # ===================================================================
+    # ✅ 1. DETECCIÓN PRIORITARIA: POR TIPO ORIGINAL (ESTO ES CLAVE)
+    # ===================================================================
+    if tipo_original_upper:
+        # 🔒 RADIO SEGURIDAD - PRIORIDAD ALTA (marcas claras)
+        seguridad_keywords = [
+            'RADIO SEGURIDAD', 'RADIOS SEGURIDAD', 
+            'RADIO_SEGURIDAD', 'RADIOS_SEGURIDAD',
+            'RADIOSEGURIDAD', 'RADIO-SEGURIDAD'
+        ]
+        
+        for keyword in seguridad_keywords:
+            if keyword in tipo_original_upper:
+                if debug_radio:
+
+                    return 'RADIOS_SEGURIDAD'
+        
+        # 📻 RADIO GENERAL - sin palabras "seguridad"
+        if ('RADIO' in tipo_original_upper or 'RADIOS' in tipo_original_upper) and 'SEGURIDAD' not in tipo_original_upper:
+            if debug_radio:
+
+                return 'RADIO'
     
-    # SWITCH - ¡ESTO ES LO QUE FALTA EN EL PRIMER CÓDIGO!
+    # ===================================================================
+    # ✅ 2. DETECCIÓN POR CAMPOS ESPECÍFICOS (EXCLUSIVOS)
+    # ===================================================================
+    
+    # 🔍 Verificar qué campos tiene realmente
+    if debug_radio:
+        print(f"   📊 Campos disponibles:")
+        campos_radio = [k for k in row.keys() if 'radio' in k.lower()]
+        for campo in campos_radio:
+            print(f"     - {campo}: {row.get(campo)}")
+    
+    # 🔒 RADIO SEGURIDAD: Campos EXCLUSIVOS de esta tabla
+    tiene_campos_seguridad = (
+        row.get('radio_seguridad_placa') is not None or
+        row.get('radio_seguridad_marca') is not None or
+        row.get('radio_seguridad_modelo') is not None or
+        row.get('radio_seguridad_tipo_equipo') is not None or
+        row.get('radio_seguridad_ubicacion_general') is not None or
+        row.get('radio_seguridad_area_dependiente') is not None
+    )
+    
+    # 📻 RADIO GENERAL: Campos EXCLUSIVOS de esta tabla
+    tiene_campos_general = (
+        row.get('radio_acta_entrega') is not None or
+        row.get('radio_para_revisar_placa') is not None or
+        row.get('radio_traslado') is not None or
+        row.get('radio_verificado_por_activos') is not None or
+        row.get('radio_nombre') is not None  # ¡Este es clave! Solo radios generales tienen "Nombre"
+    )
+    
+    # ✅ LÓGICA ESTRICTA: Si tiene campos EXCLUSIVOS de seguridad -> RADIO SEGURIDAD
+    if tiene_campos_seguridad and not tiene_campos_general:
+        if debug_radio:
+            print(f"   🎯 DETECTADO: RADIO SEGURIDAD por campos exclusivos")
+            print(f"   🔍 Tiene campos seguridad: Sí")
+            print(f"   🔍 Tiene campos general: No")
+        return 'RADIOS_SEGURIDAD'
+    
+    # ✅ LÓGICA ESTRICTA: Si tiene campos EXCLUSIVOS de general -> RADIO GENERAL
+    if tiene_campos_general and not tiene_campos_seguridad:
+        if debug_radio:
+            print(f"   🎯 DETECTADO: RADIO GENERAL por campos exclusivos")
+            print(f"   🔍 Tiene campos general: Sí")
+            print(f"   🔍 Tiene campos seguridad: No")
+        return 'RADIO'
+    
+    # ===================================================================
+    # ✅ 3. FALLBACK: Si tiene AMBOS tipos de campos (caso raro)
+    # ===================================================================
+    if tiene_campos_seguridad and tiene_campos_general:
+        if debug_radio:
+            print(f"   ⚠️  CONFLICTO: Tiene campos de AMBOS tipos")
+            print(f"   🤔 Decidiendo por prevalencia...")
+        
+        # Priorizar por el campo "Nombre" que es EXCLUSIVO de radio general
+        if row.get('radio_nombre') is not None:
+            if debug_radio:
+                print(f"   🎯 DECISIÓN: RADIO GENERAL (tiene campo 'Nombre')")
+            return 'RADIO'
+        else:
+            if debug_radio:
+                print(f"   🎯 DECISIÓN: RADIO SEGURIDAD (no tiene campo 'Nombre')")
+            return 'RADIOS_SEGURIDAD'
+    
+    # ===================================================================
+    # ✅ 4. DETECCIÓN POR OTROS TIPOS (mantener el resto del código)
+    # ===================================================================
+    
+    # SWITCH
     if (row.get('switch_sistema_operativo') is not None or 
         row.get('switch_placa') is not None or
         row.get('switch_placa_homologada') is not None):
-        if debug: print(f"   ✅ Detectado como SWITCH por campos específicos")
         return 'SWITCH'
     
-    # RAICECOM
-    if 'RAISECOM' in tipo_original:
-        return 'RAICECOM'
-    
-    # NV_DVR
-    if (row.get('nv_dvr_placa') is not None or 
-        row.get('nv_dvr_dependencias') is not None):
-        if debug: print(f"   ✅ Detectado como NV_DVR por campos específicos")
-        return 'NV_DVR'
-    
-    # VARIOS
-    if (row.get('varios_placa') is not None or 
-        row.get('varios_dependencia') is not None):
-        if debug: print(f"   ✅ Detectado como VARIOS por campos específicos")
-        return 'VARIOS'
-    
-    # HUB
-    if row.get('hub_placa') is not None:
-        if debug: print(f"   ✅ Detectado como HUB por campos específicos")
-        return 'HUB_RECEPTOR_VIDEO'
-    
-    # RADIO SEGURIDAD
-    if (row.get('radio_seguridad_placa') is not None or 
-        row.get('radio_seguridad_marca') is not None):
-        if debug: print(f"   ✅ Detectado como RADIO_SEGURIDAD por campos específicos")
-        return 'RADIOS_SEGURIDAD'  # Nombre que espera frontend
-    
-    # RADIO NORMAL
-    if (row.get('radio_acta_entrega') is not None or 
-        row.get('radio_para_revisar_placa') is not None):
-        if debug: print(f"   ✅ Detectado como RADIO por campos específicos")
-        return 'RADIO'
-    
-    # 2. DETECCIÓN POR TIPO ORIGINAL (maneja mayúsculas/minúsculas)
-    if tipo_original_upper:
+    # MAPEO COMPLETO PARA OTROS EQUIPOS
+    mapeo_tipos = {
         # PC y variantes
-        if any(pc_keyword in tipo_original_upper for pc_keyword in 
-               ['PC', 'CPU', 'LAPTOP', 'PORTATIL', 'TODO EN UNO', 'COMPUTADOR']):
-            if debug: print(f"   ✅ Detectado como PC por tipo original")
-            return 'PC'
+        'PC': 'PC',
+        'CPU': 'PC',
+        'LAPTOP': 'PC',
+        'PORTATIL': 'PC',
+        'TODO EN UNO': 'PC',
+        'COMPUTADOR': 'PC',
         
-        # MAPEO COMPLETO
-        mapeo_tipos = {
-            # Radios
-            'RADIO SEGURIDAD': 'RADIOS_SEGURIDAD',
-            'RADIOS SEGURIDAD': 'RADIOS_SEGURIDAD',
-            'RADIO_SEGURIDAD': 'RADIOS_SEGURIDAD',
-            'RADIO': 'RADIO',
-            
-            # SWITCH - ¡IMPORTANTE!
-            'SWITCH': 'SWITCH',
-            
-            # Otros equipos
-            'IMPRESORA': 'IMPRESORA',
-            'MONITOR': 'MONITOR',
-            'UPS': 'UPS',
-            'DECODIFICADOR': 'DECODIFICADOR',
-            'DECODIFICADORES': 'DECODIFICADOR',
-            'VARIOS': 'VARIOS',
-            'CAMARA': 'CAMARA',
-            'CÁMARA': 'CAMARA',
-            'NV_DVR': 'NV_DVR',
-            'NVDVR': 'NV_DVR',
-            'HUB': 'HUB_RECEPTOR_VIDEO',
-            'HUB RECEPTOR VIDEO': 'HUB_RECEPTOR_VIDEO',
-            'RAICECOM': 'RAICECOM',
-            'ROUTER INTERNET': 'ROUTER_INTERNET',
-            'ROUTER': 'ROUTER_INTERNET',
-            'ACCESS POINT': 'ROUTER_INTERNET',
-            'TELEFONO': 'TELEFONO',
-            'TABLET': 'TABLET',
-            'LECTOR DE CODIGOS': 'LECTOR_CODIGOS',
-            'LECTOR_CODIGOS': 'LECTOR_CODIGOS',
-        }
+        # Impresoras
+        'IMPRESORA': 'IMPRESORA',
+        'IMPRESORAS': 'IMPRESORA',
         
-        # Coincidencia exacta
-        if tipo_original_upper in mapeo_tipos:
-            return mapeo_tipos[tipo_original_upper]
+        # Monitor
+        'MONITOR': 'MONITOR',
         
-        # Coincidencia parcial
-        for key, value in mapeo_tipos.items():
-            if key in tipo_original_upper:
-                return value
+        # UPS
+        'UPS': 'UPS',
+        
+        # Decodificador
+        'DECODIFICADOR': 'DECODIFICADOR',
+        'DECODIFICADORES': 'DECODIFICADOR',
+        
+        # Varios
+        'VARIOS': 'VARIOS',
+        
+        # Cámaras
+        'CAMARA': 'CAMARA',
+        'CÁMARA': 'CAMARA',
+        
+        # NV_DVR
+        'NV_DVR': 'NV_DVR',
+        'NVDVR': 'NV_DVR',
+        'DVR': 'NV_DVR',
+        'NVR': 'NV_DVR',
+        
+        # HUB
+        'HUB': 'HUB_RECEPTOR_VIDEO',
+        'HUB RECEPTOR VIDEO': 'HUB_RECEPTOR_VIDEO',
+        
+        # Raicecom
+        'RAICECOM': 'RAICECOM',
+        'RAISECOM': 'RAICECOM',
+        
+        # Router
+        'ROUTER': 'ROUTER_INTERNET',
+        'ROUTER INTERNET': 'ROUTER_INTERNET',
+        'ACCESS POINT': 'ROUTER_INTERNET',
+        
+        # Teléfono
+        'TELEFONO': 'TELEFONO',
+        'TELEFONOS': 'TELEFONO',
+        
+        # Tablet
+        'TABLET': 'TABLET',
+        'TABLETS': 'TABLET',
+        
+        # Lector
+        'LECTOR': 'LECTOR_CODIGOS',
+        'LECTOR CODIGOS': 'LECTOR_CODIGOS',
+        'LECTOR_CODIGOS': 'LECTOR_CODIGOS'
+    }
     
-    # 3. DETECCIÓN POR CAMPOS ESPECÍFICOS RESTANTES
-    if (row.get('pc_ram') is not None or 
-        row.get('pc_disco_duro') is not None):
+    # Buscar coincidencia exacta
+    if tipo_original_upper in mapeo_tipos:
+        return mapeo_tipos[tipo_original_upper]
+    
+    # Buscar coincidencia parcial
+    for key, value in mapeo_tipos.items():
+        if key in tipo_original_upper:
+            return value
+    
+    # ===================================================================
+    # ✅ 5. ÚLTIMO RECURSO
+    # ===================================================================
+    
+    # Detección por otros campos específicos
+    if (row.get('pc_ram') is not None or row.get('pc_disco_duro') is not None):
         return 'PC'
     
     if row.get('impresora_ip') is not None:
@@ -337,19 +419,125 @@ def determinar_tipo_real(row):
     if row.get('lector_acta_entrega') is not None:
         return 'LECTOR_CODIGOS'
     
-    # 4. ÚLTIMO RECURSO
+    # Si no se pudo determinar
     if tipo_original:
-        # Convertir a mayúsculas y reemplazar espacios
         tipo_final = str(tipo_original).upper().replace(' ', '_')
-        # Limpiar caracteres extraños
         tipo_final = ''.join(c for c in tipo_final if c.isalnum() or c == '_')
         return tipo_final
     
     return 'EQUIPO'
+#---------------------------------------------------------------------------------------------------------------
+
+def diagnosticar_radios_mezclados():
+    """
+    Diagnóstico específico para ver por qué los radios se están mezclando
+    Llama a esta función para ver qué está pasando con la clasificación
+    """
+    print("\n" + "="*100)
+    print("🔍 DIAGNÓSTICO DETALLADO: RADIOS MEZCLADOS")
+    print("="*100)
+    
+    # Cargar todos los equipos
+    equipos = listar_equipos_activos(mostrar_todos=False)
+    
+    # Filtrar solo radios
+    radios_todos = [e for e in equipos if 'RADIO' in str(e.get('tipo_equipo', '')).upper()]
+    
+    # Separar por tipo detectado
+    radios_generales = [e for e in radios_todos if e.get('tipo_equipo') == 'RADIO']
+    radios_seguridad = [e for e in radios_todos if e.get('tipo_equipo') == 'RADIOS_SEGURIDAD']
+    radios_otros = [e for e in radios_todos if e.get('tipo_equipo') not in ['RADIO', 'RADIOS_SEGURIDAD']]
+    
+    print(f"\n📊 ESTADÍSTICAS DE CLASIFICACIÓN:")
+    print(f"   • Total equipos con 'RADIO' en tipo: {len(radios_todos)}")
+    print(f"   • ✅ Radios generales (RADIO): {len(radios_generales)}")
+    print(f"   • ✅ Radios seguridad (RADIOS_SEGURIDAD): {len(radios_seguridad)}")
+    print(f"   • ❌ Otros tipos de radio: {len(radios_otros)}")
+    
+    # Mostrar los "otros" si hay
+    if radios_otros:
+        print(f"\n⚠️  EQUIPOS CON CLASIFICACIÓN RARA:")
+        for i, radio in enumerate(radios_otros[:10]):
+            print(f"   {i+1}. Serie: {radio.get('serie')}")
+            print(f"      Tipo detectado: {radio.get('tipo_equipo')}")
+            print(f"      Tipo original: {radio.get('Tipo_Equipo', radio.get('tipo_equipo_original', 'N/A'))}")
+    
+    print(f"\n🔍 EJEMPLOS DE CADA TIPO (primeros 3):")
+    
+    # Radios generales
+    if radios_generales:
+        print(f"\n📻 RADIOS GENERALES (deberían estar aquí):")
+        for i, radio in enumerate(radios_generales[:3]):
+            print(f"   {i+1}. {radio.get('serie')} - {radio.get('marca', '')} {radio.get('modelo', '')}")
+            print(f"      Tipo: {radio.get('tipo_equipo')}")
+            print(f"      Responsable: {radio.get('responsable', 'No asignado')}")
+            print(f"      Ubicación: {radio.get('ubicacion', 'No asignada')}")
+            print(f"      ¿Tiene 'Nombre'?: {'Sí' if radio.get('nombre') else 'No'}")
+            print(f"      ¿Tiene 'Acta_Entrega'?: {'Sí' if radio.get('acta_entrega') else 'No'}")
+    
+    # Radios seguridad
+    if radios_seguridad:
+        print(f"\n🔒 RADIOS SEGURIDAD (deberían estar aquí):")
+        for i, radio in enumerate(radios_seguridad[:3]):
+            print(f"   {i+1}. {radio.get('serie')} - {radio.get('marca', '')} {radio.get('modelo', '')}")
+            print(f"      Tipo: {radio.get('tipo_equipo')}")
+            print(f"      Responsable: {radio.get('responsable', 'No asignado')}")
+            print(f"      Ubicación: {radio.get('ubicacion', 'No asignada')}")
+            print(f"      ¿Tiene 'Nombre'?: {'Sí' if radio.get('nombre') else 'No'}")
+            print(f"      Área dependiente: {radio.get('area_dependiente', 'No especificada')}")
+    
+    # Verificar si hay equipos que deberían estar en otro lado
+    print(f"\n🔧 VERIFICACIÓN DE POSIBLES ERRORES:")
+    
+    # Buscar radios de seguridad en generales
+    seg_en_generales = []
+    for radio in radios_generales:
+        tipo_str = str(radio.get('tipo_equipo', '')).upper()
+        serie_str = str(radio.get('serie', '')).upper()
+        if 'SEGURIDAD' in tipo_str or 'SEGURIDAD' in serie_str:
+            seg_en_generales.append(radio)
+    
+    if seg_en_generales:
+        print(f"   ⚠️  POSIBLE ERROR: {len(seg_en_generales)} radios con 'SEGURIDAD' en generales:")
+        for radio in seg_en_generales[:3]:
+            print(f"      - {radio.get('serie')}: tipo='{radio.get('tipo_equipo')}'")
+    
+    # Buscar generales en seguridad
+    gen_en_seguridad = []
+    for radio in radios_seguridad:
+        tipo_str = str(radio.get('tipo_equipo', '')).upper()
+        if 'SEGURIDAD' not in tipo_str:
+            gen_en_seguridad.append(radio)
+    
+    if gen_en_seguridad:
+        print(f"   ⚠️  POSIBLE ERROR: {len(gen_en_seguridad)} radios sin 'SEGURIDAD' en seguridad:")
+        for radio in gen_en_seguridad[:3]:
+            print(f"      - {radio.get('serie')}: tipo='{radio.get('tipo_equipo')}'")
+    
+    print(f"\n💡 RECOMENDACIONES:")
+    print(f"   1. Verifica que 'determinar_tipo_real()' esté funcionando correctamente")
+    print(f"   2. Revisa los campos 'radio_nombre' (solo generales) y 'radio_seguridad_*' (solo seguridad)")
+    print(f"   3. Si hay errores, ajusta la función de detección")
+    print("="*100)
+    
+    return {
+        "total_radios": len(radios_todos),
+        "radios_generales": len(radios_generales),
+        "radios_seguridad": len(radios_seguridad),
+        "radios_otros": len(radios_otros),
+        "posibles_errores": {
+            "seguridad_en_generales": len(seg_en_generales),
+            "generales_en_seguridad": len(gen_en_seguridad)
+        }
+    }
+
 
 #---------------------------------------------------------------------------------------------------------------
 
+
+#==========================================================================
 # ✅ FUNCIONES MEJORADAS CON MANEJO CORRECTO DE CONEXIONES
+#==========================================================================
 
 def listar_equipos_activos(mostrar_todos=False):
     """
@@ -685,8 +873,8 @@ def listar_equipos_activos(mostrar_todos=False):
         
         -- LEFT JOIN para todas las tablas específicas
         LEFT JOIN PC p ON e.Serie = p.Serie
-        LEFT JOIN Radios r ON e.Serie = r.Serie
-        LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie
+        LEFT JOIN Radios r ON e.Serie = r.Serie AND e.Tipo_Equipo NOT LIKE '%SEGURIDAD%'
+        LEFT JOIN Radios_Seguridad rs ON e.Serie = rs.Serie AND (e.Tipo_Equipo LIKE '%SEGURIDAD%' OR rs.Serie IS NOT NULL)
         LEFT JOIN Impresoras i ON e.Serie = i.Serie
         LEFT JOIN Monitor m ON e.Serie = m.Serie
         LEFT JOIN Ups u ON e.Serie = u.Serie
