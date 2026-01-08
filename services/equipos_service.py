@@ -1396,6 +1396,91 @@ def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo):
 
  #---------------------------------------------------------------------------------------------------------------
 
+
+
+# ✅ FUNCIONES FALTANTES PARA ELIMINACIÓN
+
+def get_equipo_by_serie(serie):
+    """Obtiene un equipo por su serie"""
+    conn = get_connection()
+    if not conn:
+        return None
+    
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute("SELECT * FROM Equipos WHERE Serie = %s", (serie,))
+        equipo = cursor.fetchone()
+        return equipo
+    except Exception as e:
+        print(f"❌ Error obteniendo equipo {serie}: {str(e)}")
+        return None
+    finally:
+        try:
+            cursor.close()
+        except:
+            pass
+        try:
+            conn.close()
+        except:
+            pass
+
+# ✅ FUNCIÓN PARA DAR DE BAJA (si no existe)
+def dar_baja_equipo(serie, fecha_baja, motivo="", equipo_reemplazo=""):
+    """Da de baja un equipo (marca como BAJA pero no elimina)"""
+    conn = get_connection()
+    if not conn:
+        return {"error": "No se pudo conectar a la base de datos"}
+    
+    try:
+        cursor = conn.cursor()
+        
+        # 1. Actualizar estado en tabla Equipos
+        cursor.execute("""
+            UPDATE Equipos 
+            SET Estado = 'BAJA', 
+                Fecha_Baja = %s,
+                Observaciones = CONCAT(COALESCE(Observaciones, ''), ' | Baja: ', %s)
+            WHERE Serie = %s
+        """, (fecha_baja, motivo, serie))
+        
+        # 2. Opcional: Insertar en tabla de bajas si existe
+        try:
+            cursor.execute("""
+                INSERT INTO Equipos_Bajas (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, 
+                                          Responsable, Fecha_Baja, Motivo, Equipo_Reemplazo)
+                SELECT Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, 
+                       Responsable, %s, %s, %s
+                FROM Equipos 
+                WHERE Serie = %s
+            """, (fecha_baja, motivo, equipo_reemplazo, serie))
+        except:
+            pass  # La tabla puede no existir
+        
+        conn.commit()
+        
+        if cursor.rowcount > 0:
+            return {"success": True, "message": f"Equipo {serie} dado de baja"}
+        else:
+            return {"error": f"No se encontró el equipo {serie}"}
+            
+    except Exception as e:
+        print(f"❌ Error dando de baja equipo: {str(e)}")
+        conn.rollback()
+        return {"error": f"Error al dar de baja: {str(e)}"}
+    finally:
+        try:
+            cursor.close()
+        except:
+            pass
+        try:
+            conn.close()
+        except:
+            pass
+
+
+
+ #---------------------------------------------------------------------------------------------------------------
+
 def listar_equipos_baja():
     """Retorna la lista de equipos dados de baja."""
     conn = get_connection()

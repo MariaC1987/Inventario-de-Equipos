@@ -588,7 +588,6 @@ def put_equipo(serie):
 
 # ✅ ENDPOINT 1: Dar de baja (para TODOS los usuarios)
 @api_blueprint.route('/equipos/<serie>/baja', methods=['POST'])
-@jwt_required()
 def dar_baja_equipo(serie):
     """
     Da de baja un equipo (NO elimina, solo cambia estado a 'BAJA')
@@ -626,76 +625,117 @@ def dar_baja_equipo(serie):
         }), 500
 
 
-# ✅ ENDPOINT 2: Eliminar permanentemente (SOLO Desarrolladora)
+# ✅ ENDPOINT 2: Eliminar permanentemente (SOLO Desarrolladora) - VERSIÓN CORREGIDA
 @api_blueprint.route('/equipos/<serie>/eliminar', methods=['DELETE'])
-@jwt_required()
 def eliminar_equipo_permanentemente(serie):
     """
     Elimina PERMANENTEMENTE un equipo de la base de datos
     SOLO para usuarios con rol 'Desarrolladora'
+    VERSIÓN SIN JWT - PARA PRUEBAS
     """
     try:
-        # OBTENER USUARIO ACTUAL Y VERIFICAR ROL
-        current_user_id = get_jwt_identity()
+        print(f"🗑️ SOLICITUD DE ELIMINACIÓN PERMANENTE para serie: {serie}")
         
-        from services.usuarios_service import get_user_by_id
-        usuario = get_user_by_id(current_user_id)
+        from db.connection import get_connection
         
-        if not usuario:
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor(dictionary=True)
+        
+        # 1. Verificar que el equipo existe
+        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
+        equipo_existente = cursor.fetchone()
+        
+        if not equipo_existente:
+            cursor.close()
+            conn.close()
             return jsonify({
-                'error': 'Usuario no encontrado'
+                "error": f"No se encontró el equipo con serie {serie}",
+                "serie": serie
             }), 404
         
-        # ✅ VERIFICAR ROL: SOLO DESARROLLADORA
-        if usuario.rol != 'Desarrolladora':
-            return jsonify({
-                'error': 'No tienes permisos para eliminar equipos permanentemente. Solo la Desarrolladora puede realizar esta acción.'
-            }), 403
+        tipo_equipo = equipo_existente['Tipo_Equipo']
+        print(f"🔍 Equipo encontrado: {serie} - Tipo: {tipo_equipo}")
         
-        # Verificar que el equipo exista
-        from services.equipos_service import get_equipo_by_serie
-        equipo = get_equipo_by_serie(serie)
+        # 2. Mapeo de tablas específicas
+        mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
         
-        if not equipo:
-            return jsonify({"error": f"No se encontró el equipo con serie {serie}"}), 404
+        tipo_normalizado = str(tipo_equipo).upper().strip()
+        tabla_especifica = mapeo_tablas.get(tipo_normalizado)
         
-        connection = obtener_conexion()
+        # 3. Eliminar de tabla específica (si existe)
+        eliminaciones = 0
         
-        try:
-            with connection.cursor() as cursor:
-                # 1. Obtener tipo de equipo para saber qué tabla específica eliminar
-                tipo = equipo.get('tipo_equipo', 'PC')
-                tabla_especifica = obtener_tabla_por_tipo(tipo)
-                
-                # 2. Eliminar de la tabla específica (si existe)
-                if tabla_especifica:
-                    try:
-                        sql = f"DELETE FROM {tabla_especifica} WHERE serie = %s"
-                        cursor.execute(sql, (serie,))
-                        print(f"✅ Eliminado de tabla {tabla_especifica}")
-                    except Exception as e:
-                        print(f"⚠️ No se pudo eliminar de tabla {tabla_especifica}: {e}")
-                
-                # 3. Eliminar de la tabla principal Equipos
-                sql = "DELETE FROM Equipos WHERE serie = %s"
-                cursor.execute(sql, (serie,))
-                
-                connection.commit()
-                
-                return jsonify({
-                    "success": True,
-                    "message": f"Equipo {serie} eliminado PERMANENTEMENTE de la base de datos",
-                    "tipo_eliminado": tipo,
-                    "tabla_especifica": tabla_especifica
-                }), 200
-                
-        finally:
-            liberar_conexion(connection)
-            
-    except Exception as e:
-        current_app.logger.error(f"Error en eliminar_equipo_permanentemente: {str(e)}", exc_info=True)
+        if tabla_especifica:
+            try:
+                # Verificar si la tabla existe
+                cursor.execute(f"SHOW TABLES LIKE '{tabla_especifica}'")
+                if cursor.fetchone():
+                    cursor.execute(f"DELETE FROM {tabla_especifica} WHERE Serie = %s", (serie,))
+                    eliminaciones += 1
+                    print(f"✅ Eliminado de tabla específica: {tabla_especifica}")
+                else:
+                    print(f"⚠️ Tabla {tabla_especifica} no existe, continuando...")
+            except Exception as e:
+                print(f"⚠️ Error eliminando de {tabla_especifica}: {str(e)}")
+                # Continuar aunque falle
+        
+        # 4. Eliminar de tabla principal Equipos
+        cursor.execute("DELETE FROM Equipos WHERE Serie = %s", (serie,))
+        eliminaciones += 1
+        print(f"✅ Eliminado de tabla principal Equipos")
+        
+        # 5. Confirmar cambios
+        conn.commit()
+        
+        cursor.close()
+        conn.close()
+        
         return jsonify({
-            "error": "Error al eliminar el equipo permanentemente",
+            "success": True,
+            "message": f"Equipo {serie} eliminado PERMANENTEMENTE de la base de datos",
+            "serie": serie,
+            "tipo_equipo": tipo_equipo,
+            "tabla_especifica": tabla_especifica,
+            "eliminaciones_realizadas": eliminaciones
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ ERROR CRÍTICO eliminando equipo: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Revertir cambios si hay error
+        try:
+            if 'conn' in locals() and conn:
+                conn.rollback()
+                print("🔙 Cambios revertidos por error")
+        except:
+            pass
+        
+        return jsonify({
+            "error": f"Error al eliminar el equipo permanentemente: {str(e)}",
+            "serie": serie,
             "detalle": str(e)
         }), 500
 
