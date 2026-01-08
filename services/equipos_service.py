@@ -1364,6 +1364,8 @@ def mover_equipo(serie, nueva_ubicacion, responsable):
         if conn and conn.is_connected():
             conn.close()
 
+#---------------------------------------------------------------------------------------------------------------
+
 def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo):
     """Registra la baja de un equipo con fecha y posible equipo de reemplazo."""
     conn = get_connection()
@@ -1377,7 +1379,7 @@ def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo):
         conn.commit()
         
         if cursor.rowcount > 0:
-            return {"message": "Baja registrada correctamente"}
+            return {"message": "Baja registrada correctamente", "serie": serie, "fecha_baja": fecha_baja}
         else:
             return {"error": "No se encontró el equipo para dar de baja"}
             
@@ -1390,6 +1392,9 @@ def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo):
             cursor.close()
         if conn and conn.is_connected():
             conn.close()
+
+
+ #---------------------------------------------------------------------------------------------------------------
 
 def listar_equipos_baja():
     """Retorna la lista de equipos dados de baja."""

@@ -328,7 +328,7 @@ def get_equipo_por_serie(serie):
 
 # ====================================================================
 
-@api_blueprint.route('/equipos/<serie>', methods=['PUT'])
+'''@api_blueprint.route('/equipos/<serie>', methods=['PUT'])
 #@jwt_required()
 def put_equipo(serie):
     """
@@ -581,48 +581,152 @@ def put_equipo(serie):
         return jsonify({
             "error": f"Error al actualizar equipo: {str(e)}",
             "detalle": traceback.format_exc() if current_app.debug else None
-        }), 500
+        }), 500 '''
 
 # ====================================================================
 
 
-@api_blueprint.route('/equipos/<serie>', methods=['DELETE'])
-#@jwt_required()
-def delete_equipo(serie):
+# ✅ ENDPOINT 1: Dar de baja (para TODOS los usuarios)
+@api_blueprint.route('/equipos/<serie>/baja', methods=['POST'])
+@jwt_required()
+def dar_baja_equipo(serie):
     """
-    Registra la baja de un equipo.
+    Da de baja un equipo (NO elimina, solo cambia estado a 'BAJA')
+    Para TODOS los usuarios autenticados
+    """
+    try:
+        # Obtener datos del request
+        data = request.get_json()
+        if not data:
+            return jsonify({"error": "No se recibieron datos JSON"}), 400
+            
+        fecha_baja = data.get("fecha_baja")
+        equipo_reemplazo = data.get("equipo_reemplazo", "")
+        
+        if not fecha_baja:
+            return jsonify({"error": "Se requiere fecha de baja"}), 400
+        
+        # Llamar a la función existente de baja
+        resultado = registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo)
+        
+        if "error" in resultado:
+            return jsonify(resultado), 500
+            
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} dado de baja correctamente",
+            "equipo": resultado
+        }), 200
+        
+    except Exception as e:
+        current_app.logger.error(f"Error en dar_baja_equipo: {str(e)}", exc_info=True)
+        return jsonify({
+            "error": "Error al dar de baja el equipo",
+            "detalle": str(e)
+        }), 500
+
+
+# ✅ ENDPOINT 2: Eliminar permanentemente (SOLO Desarrolladora)
+@api_blueprint.route('/equipos/<serie>/eliminar', methods=['DELETE'])
+@jwt_required()
+def eliminar_equipo_permanentemente(serie):
+    """
+    Elimina PERMANENTEMENTE un equipo de la base de datos
     SOLO para usuarios con rol 'Desarrolladora'
     """
     try:
-        # ✅ VERIFICAR ROL DE DESARROLLADORA
+        # OBTENER USUARIO ACTUAL Y VERIFICAR ROL
         current_user_id = get_jwt_identity()
         
-        # Usar la función existente de usuarios_service
         from services.usuarios_service import get_user_by_id
         usuario = get_user_by_id(current_user_id)
         
-        # Verificar si el usuario existe y tiene el rol correcto
-        if not usuario or getattr(usuario, 'rol', None) != 'Desarrolladora':
+        if not usuario:
             return jsonify({
-                'error': 'No tienes permisos para eliminar equipos. Solo la Desarrolladora puede realizar esta acción.'
+                'error': 'Usuario no encontrado'
+            }), 404
+        
+        # ✅ VERIFICAR ROL: SOLO DESARROLLADORA
+        if usuario.rol != 'Desarrolladora':
+            return jsonify({
+                'error': 'No tienes permisos para eliminar equipos permanentemente. Solo la Desarrolladora puede realizar esta acción.'
             }), 403
         
-        data = request.json
-        fecha_baja = data.get("fecha_baja")
-        equipo_reemplazo = data.get("equipo_reemplazo")
-
-        if not fecha_baja:
-            return jsonify({"error": "Se requiere fecha de baja"}), 400
-
-        resultado = registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo)
-
-        if "error" in resultado:
-            return jsonify(resultado), 500
-        return jsonify(resultado), 200
+        # Verificar que el equipo exista
+        from services.equipos_service import get_equipo_by_serie
+        equipo = get_equipo_by_serie(serie)
         
+        if not equipo:
+            return jsonify({"error": f"No se encontró el equipo con serie {serie}"}), 404
+        
+        connection = obtener_conexion()
+        
+        try:
+            with connection.cursor() as cursor:
+                # 1. Obtener tipo de equipo para saber qué tabla específica eliminar
+                tipo = equipo.get('tipo_equipo', 'PC')
+                tabla_especifica = obtener_tabla_por_tipo(tipo)
+                
+                # 2. Eliminar de la tabla específica (si existe)
+                if tabla_especifica:
+                    try:
+                        sql = f"DELETE FROM {tabla_especifica} WHERE serie = %s"
+                        cursor.execute(sql, (serie,))
+                        print(f"✅ Eliminado de tabla {tabla_especifica}")
+                    except Exception as e:
+                        print(f"⚠️ No se pudo eliminar de tabla {tabla_especifica}: {e}")
+                
+                # 3. Eliminar de la tabla principal Equipos
+                sql = "DELETE FROM Equipos WHERE serie = %s"
+                cursor.execute(sql, (serie,))
+                
+                connection.commit()
+                
+                return jsonify({
+                    "success": True,
+                    "message": f"Equipo {serie} eliminado PERMANENTEMENTE de la base de datos",
+                    "tipo_eliminado": tipo,
+                    "tabla_especifica": tabla_especifica
+                }), 200
+                
+        finally:
+            liberar_conexion(connection)
+            
     except Exception as e:
-        current_app.logger.error(f"Error en /api/equipos DELETE: {e}")
-        return jsonify({"error": "Error al registrar baja del equipo"}), 500
+        current_app.logger.error(f"Error en eliminar_equipo_permanentemente: {str(e)}", exc_info=True)
+        return jsonify({
+            "error": "Error al eliminar el equipo permanentemente",
+            "detalle": str(e)
+        }), 500
+
+
+# ✅ FUNCIÓN AUXILIAR: Obtener tabla por tipo
+def obtener_tabla_por_tipo(tipo_equipo):
+    """
+    Devuelve el nombre de la tabla específica según el tipo de equipo
+    """
+    mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
+    
+    tipo_normalizado = str(tipo_equipo).upper().strip()
+    return mapeo_tablas.get(tipo_normalizado, None)
     
 
     
@@ -1322,7 +1426,7 @@ def api_diagnostico_radios_mezclados():
     
 
 
-    
+
 #==========================================================================================================
 
 @api_blueprint.route('/equipos/registro-universal', methods=['POST'])
@@ -1884,8 +1988,530 @@ def limpiar_valor(valor, campo):
     
     return valor
 
-#---------
+#----------------------------------------------------------------------------------------------------------
 
+#==========================================================================================================
+# ENDPOINT PARA EDICIÓN UNIVERSAL DE EQUIPOS
+#==========================================================================================================
+
+
+@api_blueprint.route('/equipos/editar-universal', methods=['PUT'])
+def editar_equipo_universal():
+    """
+    Endpoint para editar CUALQUIER tipo de equipo con TODOS sus campos.
+    """
+    try:
+        data = request.json
+        print("📦 EDICIÓN UNIVERSAL - Datos recibidos:", json.dumps(data, indent=2))
+        
+        if not data:
+            return jsonify({"error": "No se recibieron datos JSON"}), 400
+        
+        # Validar campos mínimos
+        if not data.get('serie'):
+            return jsonify({"error": "El campo 'serie' es obligatorio"}), 400
+        if not data.get('tipo_equipo'):
+            return jsonify({"error": "El campo 'tipo_equipo' es obligatorio"}), 400
+        
+        serie = data.get('serie')
+        tipo_equipo = data.get('tipo_equipo').upper()
+        
+        # 🔍 Verificar si el equipo existe
+        from db.connection import get_connection
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor(dictionary=True)
+        
+        # Verificar existencia
+        cursor.execute("SELECT COUNT(*) as count FROM Equipos WHERE Serie = %s", (serie,))
+        existe = cursor.fetchone()['count'] > 0
+        
+        if not existe:
+            cursor.close()
+            conn.close()
+            return jsonify({"error": f"No existe un equipo con la serie {serie}"}), 404
+        
+        print(f"🔄 Iniciando edición para {serie} - {tipo_equipo}")
+        
+        # 📝 1. ACTUALIZAR TABLA PRINCIPAL (Equipos)
+        print(f"📝 1. Actualizando tabla Equipos: {serie}")
+        
+        # Mapeo para Equipos
+        mapeo_equipos = {
+            'marca': 'Marca',
+            'modelo': 'Modelo',
+            'ubicacion': 'Ubicacion',
+            'ubicacion_general': 'Ubicacion',
+            'responsable': 'Responsable',
+            'nombre_responsable': 'Responsable',
+            'estado': 'Estado',
+            'foto_url': 'foto_url',
+            'placa': 'Placa',
+            'placa_2014': 'Placa_2014',
+            'placa_homologada': 'Placa_Homologada',
+            'nombre_equipo': 'Nombre_Equipo',
+            'tipo_equipo': 'Tipo_Equipo'
+        }
+        
+        # Preparar SET para Equipos
+        set_equipos = []
+        valores_equipos = []
+        
+        for campo_front, campo_bd in mapeo_equipos.items():
+            if campo_front in data:
+                valor = limpiar_valor(data[campo_front], campo_bd)
+                if valor is not None:
+                    set_equipos.append(f"{campo_bd} = %s")
+                    valores_equipos.append(valor)
+        
+        # Agregar actualización de estado de registro
+        set_equipos.append("Estado_Registro = 'COMPLETO'")
+        
+        if set_equipos:
+            valores_equipos.append(serie)  # Para el WHERE
+            sql_equipos = f"UPDATE Equipos SET {', '.join(set_equipos)} WHERE Serie = %s"
+            cursor.execute(sql_equipos, tuple(valores_equipos))
+            print(f"✅ 1. Actualizada tabla Equipos ({len(set_equipos)} campos)")
+        
+        # 📝 2. ACTUALIZAR TABLA ESPECÍFICA
+        print(f"📝 2. Actualizando tabla específica para {tipo_equipo}")
+        
+        # Mapeo de tablas (el mismo que en registro)
+        mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
+        
+        tabla_especifica = mapeo_tablas.get(tipo_equipo)
+        
+        if tabla_especifica:
+            try:
+                # Obtener estructura de la tabla
+                cursor.execute(f"DESCRIBE {tabla_especifica}")
+                estructura_tabla = cursor.fetchall()
+                columnas_tabla = [col['Field'] for col in estructura_tabla]
+                
+                print(f"📋 {tabla_especifica} tiene {len(columnas_tabla)} columnas")
+                
+                # Usar el MISMO mapeo que en registro
+                mapeos_por_tipo = {
+                    # 🖥️ PC
+                    'PC': {
+                        'serie': 'Serie',
+                        'nombre_equipo': 'Nombre_Equipo',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'ip': 'IP',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'ubicacion_anterior': 'Ubicacion_Anterior',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'placa': 'Placa',
+                        'placa_2014': 'Placa_2014',
+                        'placa_homologada': 'Placa_Homologada',
+                        'usuario_red': 'Usuario_Red',
+                        'usuario_red3': 'Usuario_Red3',
+                        'correo': 'Correo',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'nombre_quien_entrega': 'Nombre_Quien_Entrega',
+                        'area_dependiente': 'Area_Dependiente',
+                        'dominio': 'Dominio',
+                        'sistema_operativo': 'Sistema_Operativo',
+                        'licencia_windows': 'Licencia_Windows',
+                        'software_zeus': 'Software_Zeus',
+                        'antivirus': 'Antivirus',
+                        'office': 'Office',
+                        'version': 'Version',
+                        'version2': 'Version2',
+                        'verificacion_antiv': 'Verificacion_AntiV',
+                        'activado': 'Activado',
+                        'activo': 'Activo',
+                        'ram': 'Ram',
+                        'disco_duro': 'Disco_Duro',
+                        'tipo_disco': 'Tipo_Disco',
+                        'procesador': 'Procesador',
+                        'formato_entrega': 'Formato_Entrega',
+                        'formato_traslado': 'Formato_Traslado',
+                        'estado': 'Estado',
+                        'novedad': 'Novedad',
+                        'observaciones': 'Observaciones',
+                        'verificado': 'Verificado',
+                        'limpieza_temporales': 'Limpieza_Temporales',
+                        'actualizacion_general': 'Actualizacion_General',
+                        'actualizacion_antivirus': 'Actualizacion_Antivirus',
+                        'fecha_inicio_garantia': 'Fecha_Inicio_Garantia',
+                        'tiempo_garantia': 'Tiempo_Garantia',
+                        'fin_garantia': 'Fin_Garantia',
+                        'backup_claro': 'Backup_Claro'
+                    },
+                    
+                    # 📻 RADIO GENERAL
+                    'RADIO': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'nombre': 'Nombre',
+                        'placa': 'Placa',
+                        'para_revisar_placa': 'Para_Revisar_Placa',
+                        'acta_entrega': 'Acta_Entrega',
+                        'traslado': 'Traslado',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'ubicacion_anterior': 'Ubicacion_Anterior',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'novedad': 'Novedad',
+                        'observaciones': 'Observaciones',
+                        'verificado_por_activos': 'Verificado_Por_Activos'
+                    },
+                    
+                    # 🔒 RADIOS SEGURIDAD
+                    'RADIOS_SEGURIDAD': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🖨️ IMPRESORAS
+                    'IMPRESORA': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'nombre': 'Nombre',
+                        'placa': 'Placa',
+                        'placa_2014': 'Placa_2014',
+                        'placa_homologada': 'Placa_Homologada',
+                        'ip': 'IP',
+                        'acta_entrega': 'Acta_Entrega',
+                        'acta_traslado': 'Acta_Traslado',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'ubicacion_anterior': 'Ubicacion_Anterior',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'novedad': 'Novedad',
+                        'observaciones': 'Observaciones',
+                        'verificado_por_activos': 'Verificado_Por_Activos'
+                    },
+                    
+                    # 🖥️ MONITOR
+                    'MONITOR': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'placa_2014': 'Placa_2014',
+                        'placa_homologada': 'Placa_Homologada',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'ubicacion_anterior': 'Ubicacion_Anterior',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'novedad': 'Novedad',
+                        'observaciones': 'Observaciones',
+                        'verificado_por_activos': 'Verificado'
+                    },
+                    
+                    # 🔌 UPS
+                    'UPS': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'placa_2014': 'Placa_2014',
+                        'placa_homologada': 'Placa_Homologada',
+                        'cabidades': 'Cabidades',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'ubicacion_anterior': 'Ubicacion_Anterior',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'novedad': 'Novedad',
+                        'observaciones': 'Observaciones',
+                        'verificado': 'Verificado',
+                        'acta_entrega': 'Acta_Entrega'
+                    },
+                    
+                    # 📺 DECODIFICADOR
+                    'DECODIFICADOR': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'numero_tarjeta': 'Numero_Tatjeta',
+                        'id': 'ID',
+                        'suscripcion': 'Suscripcion',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🎯 VARIOS
+                    'VARIOS': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'dependencia': 'Dependencia',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 📹 CAMARAS
+                    'CAMARA': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 📼 NV_DVR
+                    'NV_DVR': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'dependencia': 'Dependencias',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🔗 HUB_RECEPTOR_VIDEO
+                    'HUB_RECEPTOR_VIDEO': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🌐 RAICECOM
+                    'RAICECOM': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🌐 ROUTER_INTERNET
+                    'ROUTER_INTERNET': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'ip': 'IP',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 🔌 SWITCH
+                    'SWITCH': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'placa_homologada': 'Placa_Homologada',
+                        'ip': 'IP',
+                        'sistema_operativo': 'Sistema_Operativo',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'observaciones': 'Observaciones',
+                        'verificado': 'Verificado',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 📞 TELEFONOS
+                    'TELEFONO': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'placa_2014': 'Placa_2014',
+                        'ip': 'IP',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad'
+                    },
+                    
+                    # 📱 TABLETS
+                    'TABLET': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'nombre': 'Nombre',
+                        'placa': 'Placa',
+                        'placa_homologada': 'Placa_Homologada',
+                        'ip': 'IP',
+                        'imei': 'Imei',
+                        'ram': 'Ram',
+                        'disco_duro': 'Disco_Duro',
+                        'tipo_disco': 'Tipo_Disco',
+                        'sistema_operativo': 'Sistema_Operativo',
+                        'licencia_windows': 'Licencia_Windows',
+                        'software': 'Software',
+                        'office': 'Office',
+                        'version': 'Version',
+                        'antivirus': 'Antivirus',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion_General',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'observaciones': 'Observaciones',
+                        'novedad': 'Novedad',
+                        'verificado_por_activos': 'Verificado_Por_Activos'
+                    },
+                    
+                    # 📊 LECTOR_CODIGOS
+                    'LECTOR_CODIGOS': {
+                        'serie': 'Serie',
+                        'tipo_equipo': 'Tipo_Equipo',
+                        'marca': 'Marca',
+                        'modelo': 'Modelo',
+                        'placa': 'Placa',
+                        'acta_entrega': 'Acta_Entrega',
+                        'traslado': 'Traslado',
+                        'nombre_responsable': 'Nombre_Responsable',
+                        'ubicacion_general': 'Ubicacion',
+                        'ubicacion_especifica': 'Ubicacion_Especifica',
+                        'area_dependiente': 'Area_Dependiente',
+                        'estado': 'Estado',
+                        'observaciones': 'Observaciones',
+                        'verificado_por_activos': 'Verificado_Por_Activos',
+                        'novedad': 'Novedad'
+                    }
+                }
+                
+                # Seleccionar mapeo según tipo
+                mapeo_usar = mapeos_por_tipo.get(tipo_equipo, {})
+                
+                # Preparar SET para la tabla específica
+                set_especifico = []
+                valores_especifico = []
+                
+                # Solo campos que existen en la tabla
+                for campo_frontend, campo_bd in mapeo_usar.items():
+                    if campo_bd in columnas_tabla and campo_frontend in data:
+                        valor = limpiar_valor(data[campo_frontend], campo_bd)
+                        if valor is not None:
+                            set_especifico.append(f"{campo_bd} = %s")
+                            valores_especifico.append(valor)
+                
+                print(f"📊 Campos para actualizar en {tabla_especifica}: {len(set_especifico)} campos")
+                
+                if set_especifico:
+                    valores_especifico.append(serie)  # Para el WHERE
+                    sql_especifico = f"UPDATE {tabla_especifica} SET {', '.join(set_especifico)} WHERE Serie = %s"
+                    cursor.execute(sql_especifico, tuple(valores_especifico))
+                    print(f"✅ 2. Actualizada {tabla_especifica} ({len(set_especifico)} campos)")
+                else:
+                    print(f"ℹ️  No hay campos específicos para actualizar en {tabla_especifica}")
+                    
+            except Exception as e:
+                print(f"⚠️  Error actualizando {tabla_especifica}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+        
+        # ✅ Confirmar transacción
+        conn.commit()
+        cursor.close()
+        conn.close()
+        
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} actualizado exitosamente",
+            "serie": serie,
+            "tipo_equipo": tipo_equipo,
+            "campos_actualizados": len(set_equipos) + len(set_especifico) if 'set_especifico' in locals() else len(set_equipos)
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ ERROR en edición universal: {str(e)}")
+        import traceback
+        traceback.print_exc()
+        
+        # Revertir cambios si hay error
+        try:
+            if 'conn' in locals() and conn:
+                conn.rollback()
+                if 'cursor' in locals():
+                    cursor.close()
+                conn.close()
+        except:
+            pass
+        
+        return jsonify({
+            "error": f"Error al actualizar equipo: {str(e)}"
+        }), 500
 
 
 
