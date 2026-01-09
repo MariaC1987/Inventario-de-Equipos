@@ -1293,6 +1293,7 @@ def validar_placa_unica(placa):
 
 # ---------------------------------------------------------------------------------------------------------------
 
+# ✅ FUNCIÓN PARA BUSCAR EQUIPO(S) POR DISTINTOS PARÁMETROS
 def buscar_equipo(serie=None, placa=None, placa_homologada=None, placa_2014=None):
     """Buscar equipo(s) por distintos parámetros - VERSIÓN DIRECTA"""
     conn = get_connection()
@@ -1337,6 +1338,7 @@ def buscar_equipo(serie=None, placa=None, placa_homologada=None, placa_2014=None
 
 # ---------------------------------------------------------------------------------------------------------------
 
+# ✅ FUNCIÓN PARA MOVER EQUIPO
 def mover_equipo(serie, nueva_ubicacion, responsable):
     """Actualiza la ubicación y responsable de un equipo."""
     conn = get_connection()
@@ -1366,34 +1368,241 @@ def mover_equipo(serie, nueva_ubicacion, responsable):
 
 #---------------------------------------------------------------------------------------------------------------
 
-def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo):
-    """Registra la baja de un equipo con fecha y posible equipo de reemplazo."""
+# ✅ FUNCIÓN PARA REGISTRAR BAJA DE EQUIPO
+def registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo="", motivo_baja=""):
+    """
+    Registra la baja de un equipo y actualiza automáticamente:
+    - Estado a 'BAJA' en tabla Equipos
+    - Novedad a 'BAJA' en tabla específica
+    - Observaciones en tabla específica (no en Equipos)
+    """
     conn = get_connection()
     if not conn:
         return {"error": "No se pudo conectar a la base de datos"}
     
     try:
-        cursor = conn.cursor()
-        query = "UPDATE Equipos SET Estado = 'BAJA', Fecha_Baja = %s, Equipo_Reemplazo = %s WHERE Serie = %s"
-        cursor.execute(query, (fecha_baja, equipo_reemplazo, serie))
+        cursor = conn.cursor(dictionary=True)
+        
+        # 1. Obtener información actual del equipo
+        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
+        equipo = cursor.fetchone()
+        
+        if not equipo:
+            return {"error": f"No se encontró el equipo con serie {serie}"}
+        
+        tipo_equipo = equipo['Tipo_Equipo']
+        
+        # 2. Preparar texto para observaciones
+        motivo_texto = f"Motivo: {motivo_baja}" if motivo_baja else "Baja registrada"
+        texto_baja = f"[BAJA {fecha_baja}] {motivo_texto}"
+        
+        if equipo_reemplazo:
+            texto_baja += f" | Reemplazado por: {equipo_reemplazo}"
+        
+        print(f"📝 Actualizando equipo {serie} (Tipo: {tipo_equipo}):")
+        print(f"   - Estado: BAJA")
+        print(f"   - Fecha Baja: {fecha_baja}")
+        print(f"   - Reemplazo: {equipo_reemplazo}")
+        print(f"   - Texto baja: {texto_baja}")
+        
+        # 3. Actualizar tabla principal Equipos (SIN Observaciones)
+        sql_equipos = """
+        UPDATE Equipos 
+        SET Estado = 'BAJA', 
+            Fecha_Baja = %s,
+            Equipo_Reemplazo = %s,
+            Estado_Registro = 'BAJA'
+        WHERE Serie = %s
+        """
+        
+        cursor.execute(sql_equipos, (fecha_baja, equipo_reemplazo, serie))
+        cambios_equipos = cursor.rowcount
+        
+        # 4. Actualizar tabla específica (si tiene campos Novedad y Observaciones)
+        cambios_especificos = 0
+        mapeo_tablas = {
+            'PC': 'PC',
+            'RADIO': 'Radios',
+            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+            'IMPRESORA': 'Impresoras',
+            'MONITOR': 'Monitor',
+            'UPS': 'Ups',
+            'DECODIFICADOR': 'Decodificadores',
+            'VARIOS': 'Varios',
+            'CAMARA': 'Camaras',
+            'NV_DVR': 'NV_DVR',
+            'HUB_RECEPTOR_VIDEO': 'HUB',
+            'RAICECOM': 'Raicecom',
+            'ROUTER_INTERNET': 'ROUTER_INTERNET',
+            'SWITCH': 'Switch',
+            'TELEFONO': 'Telefonos',
+            'TABLET': 'Tablets',
+            'LECTOR_CODIGOS': 'Lector_Codigos'
+        }
+        
+        tipo_normalizado = str(tipo_equipo).upper().strip()
+        tabla_especifica = mapeo_tablas.get(tipo_normalizado)
+        
+        if tabla_especifica:
+            try:
+                # Verificar qué campos tiene la tabla específica
+                cursor.execute(f"SHOW COLUMNS FROM {tabla_especifica}")
+                columnas = [col['Field'] for col in cursor.fetchall()]
+                
+                print(f"📋 Columnas en {tabla_especifica}: {columnas}")
+                
+                # Preparar SET dinámicamente según las columnas disponibles
+                set_parts = []
+                valores = []
+                
+                # Solo actualizar Novedad si existe
+                if 'Novedad' in columnas:
+                    set_parts.append("Novedad = %s")
+                    valores.append('BAJA')
+                    print(f"   ✓ Actualizando Novedad a 'BAJA'")
+                
+                # Solo actualizar Observaciones si existe
+                if 'Observaciones' in columnas:
+                    # Primero obtener observaciones actuales
+                    cursor.execute(f"SELECT Observaciones FROM {tabla_especifica} WHERE Serie = %s", (serie,))
+                    resultado = cursor.fetchone()
+                    observaciones_actuales = resultado['Observaciones'] if resultado and resultado['Observaciones'] else ""
+                    
+                    # Combinar con nueva observación
+                    if observaciones_actuales:
+                        observaciones_final = f"{observaciones_actuales} | {texto_baja}"
+                    else:
+                        observaciones_final = texto_baja
+                    
+                    set_parts.append("Observaciones = %s")
+                    valores.append(observaciones_final)
+                    print(f"   ✓ Actualizando Observaciones: {observaciones_final[:80]}...")
+                
+                # Solo actualizar Estado si existe (en tabla específica)
+                if 'Estado' in columnas:
+                    set_parts.append("Estado = %s")
+                    valores.append('BAJA')
+                    print(f"   ✓ Actualizando Estado a 'BAJA'")
+                
+                # Ejecutar actualización si hay campos para actualizar
+                if set_parts:
+                    valores.append(serie)  # Para el WHERE
+                    sql_especifico = f"UPDATE {tabla_especifica} SET {', '.join(set_parts)} WHERE Serie = %s"
+                    print(f"🔧 SQL específico: {sql_especifico}")
+                    print(f"🔧 Valores: {valores}")
+                    
+                    cursor.execute(sql_especifico, tuple(valores))
+                    cambios_especificos = cursor.rowcount
+                    print(f"✅ Actualizada tabla específica {tabla_especifica} ({len(set_parts)} campos)")
+                else:
+                    print(f"ℹ️ No hay campos relevantes para actualizar en {tabla_especifica}")
+                
+            except Exception as e:
+                print(f"⚠️ Error actualizando tabla específica {tabla_especifica}: {str(e)}")
+                import traceback
+                traceback.print_exc()
+                # Continuar aunque falle la tabla específica
+        
+        # 5. Insertar en tabla de bajas (si existe)
+        try:
+            cursor.execute("""
+                INSERT INTO Equipos_Bajas 
+                (Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, Responsable, 
+                 Fecha_Baja, Motivo_Baja, Equipo_Reemplazo)
+                SELECT 
+                    Serie, Tipo_Equipo, Marca, Modelo, Ubicacion, Responsable,
+                    %s, %s, %s
+                FROM Equipos 
+                WHERE Serie = %s
+            """, (fecha_baja, motivo_baja or "Baja registrada", equipo_reemplazo, serie))
+            print(f"✅ Registrado en tabla de bajas")
+        except Exception as e:
+            print(f"ℹ️ Tabla de bajas no disponible o error: {str(e)}")
+            # No es crítico si no existe
+        
         conn.commit()
         
-        if cursor.rowcount > 0:
-            return {"message": "Baja registrada correctamente", "serie": serie, "fecha_baja": fecha_baja}
-        else:
-            return {"error": "No se encontró el equipo para dar de baja"}
+        return {
+            "success": True,
+            "message": f"Equipo {serie} dado de baja correctamente",
+            "serie": serie,
+            "tipo_equipo": tipo_equipo,
+            "fecha_baja": fecha_baja,
+            "estado": "BAJA",
+            "novedad": "BAJA",  # Solo si se actualizó en tabla específica
+            "equipo_reemplazo": equipo_reemplazo,
+            "actualizaciones": {
+                "equipos": cambios_equipos > 0,
+                "tabla_especifica": cambios_especificos > 0,
+                "tabla_especifica_nombre": tabla_especifica
+            }
+        }
             
-    except Error as e:
+    except Exception as e:
         print(f"❌ Error registrando baja: {e}")
-        conn.rollback()
+        import traceback
+        traceback.print_exc()
+        
+        if 'conn' in locals():
+            conn.rollback()
+        
         return {"error": f"Error al registrar baja: {str(e)}"}
+    
     finally:
-        if 'cursor' in locals():
+        try:
+            if 'cursor' in locals():
+                cursor.close()
+        except:
+            pass
+        try:
+            if conn and conn.is_connected():
+                conn.close()
+        except:
+            pass
+
+#---------------------------------------------------------------------------------------------------------------
+
+def verificar_estructura_tabla(tabla_nombre):
+    """Verifica qué campos tiene una tabla específica"""
+    conn = get_connection()
+    if not conn:
+        return None
+    
+    try:
+        cursor = conn.cursor(dictionary=True)
+        cursor.execute(f"DESCRIBE {tabla_nombre}")
+        columnas = cursor.fetchall()
+        
+        print(f"\n🔍 ESTRUCTURA DE TABLA: {tabla_nombre}")
+        print("-" * 50)
+        for col in columnas:
+            print(f"  • {col['Field']} ({col['Type']})")
+        
+        # Campos importantes para baja
+        campos_importantes = ['Observaciones', 'Novedad', 'Estado']
+        print(f"\n📌 CAMPOS IMPORTANTES PARA BAJA:")
+        for campo in campos_importantes:
+            tiene = any(c['Field'] == campo for c in columnas)
+            print(f"  • {campo}: {'✅' if tiene else '❌'}")
+        
+        return columnas
+        
+    except Exception as e:
+        print(f"❌ Error verificando tabla {tabla_nombre}: {e}")
+        return None
+    finally:
+        try:
             cursor.close()
-        if conn and conn.is_connected():
+        except:
+            pass
+        try:
             conn.close()
+        except:
+            pass
 
-
+# Puedes llamarla así:
+# verificar_estructura_tabla('PC')
+# verificar_estructura_tabla('Equipos')
  #---------------------------------------------------------------------------------------------------------------
 
 

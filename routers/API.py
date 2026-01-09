@@ -326,267 +326,13 @@ def get_equipo_por_serie(serie):
         current_app.logger.error(f"Error en /equipos/{serie}: {e}")
         return jsonify({"error": "Error al obtener detalle de equipo"}), 500
 
-# ====================================================================
 
-'''@api_blueprint.route('/equipos/<serie>', methods=['PUT'])
-#@jwt_required()
-def put_equipo(serie):
-    """
-    Actualiza COMPLETAMENTE un equipo en todas sus tablas.
-    """
-    try:
-        import traceback
-        
-        data = request.json
-        print(f"🔄 ACTUALIZANDO EQUIPO {serie}")
-        print(f"📦 Datos recibidos ({len(data)} campos):")
-        
-        # Imprimir solo primeros 10 campos para no saturar
-        for i, (key, value) in enumerate(data.items()):
-            if i < 10:
-                print(f"   - {key}: {value}")
-            elif i == 10:
-                print(f"   - ... y {len(data) - 10} campos más")
-                break
-        
-        if not data:
-            return jsonify({"error": "No se recibieron datos JSON"}), 400
-        
-        from db.connection import get_connection
-        conn = get_connection()
-        if not conn:
-            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
-        
-        cursor = conn.cursor(dictionary=True)
-        
-        # 🔍 1. Verificar que el equipo existe y obtener su tipo
-        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
-        equipo_existente = cursor.fetchone()
-        
-        if not equipo_existente:
-            cursor.close()
-            conn.close()
-            return jsonify({"error": f"No se encontró el equipo con serie {serie}"}), 404
-        
-        tipo_equipo = equipo_existente['Tipo_Equipo']
-        print(f"📋 Equipo encontrado: {serie} - Tipo: {tipo_equipo}")
-        
-        # 📝 2. ACTUALIZAR TABLA PRINCIPAL (Equipos)
-        print(f"📝 2. Actualizando tabla Equipos")
-        
-        # ✅ CORREGIDO: Inicializar las listas ANTES de usarlas
-        actualizaciones_equipos = []
-        valores_equipos = []
-        
-        # Mapeo CORREGIDO para tabla Equipos - SOLO CAMPOS QUE EXISTEN
-        mapeo_campos_equipos = {
-            'marca': 'Marca',
-            'modelo': 'Modelo',
-            'ubicacion': 'Ubicacion',
-            'ubicacion_general': 'Ubicacion',  # Misma columna que ubicacion
-            'responsable': 'Responsable',
-            'estado': 'Estado',
-            'foto_url': 'foto_url',
-            'placa': 'Placa',
-            'placa_2014': 'Placa_2014',
-            'placa_homologada': 'Placa_Homologada',
-            'nombre_equipo': 'Nombre_Equipo',
-            'estado_registro': 'Estado_Registro'
-            # NOTA: 'ip' NO está aquí porque no existe en Equipos
-        }
-        
-        # ✅ CORREGIDO: Evitar duplicados de Ubicacion
-        ubicacion_agregada = False
-        
-        for campo_frontend, campo_bd in mapeo_campos_equipos.items():
-            if campo_frontend in data and data[campo_frontend] is not None:
-                valor = data[campo_frontend]
-                
-                # ✅ CORRECCIÓN: Limpiar estado si tiene emojis
-                if campo_bd == 'Estado' and isinstance(valor, str):
-                    # Remover emojis comunes
-                    emojis_a_remover = ['🟡', '✅', '❌', '🚩', '🔧', '⚡', '🔄']
-                    for emoji in emojis_a_remover:
-                        valor = valor.replace(emoji, '')
-                    valor = valor.strip()
-                    
-                    # Si quedó vacío o es un estado inválido, usar PENDIENTE
-                    if not valor or valor.lower() not in ['activo', 'inactivo', 'pendiente', 'baja', 'mantenimiento']:
-                        valor = 'PENDIENTE'
-                    else:
-                        # Poner en mayúsculas
-                        valor = valor.upper()
-                
-                # Si es Ubicacion y ya la agregamos, saltar
-                if campo_bd == 'Ubicacion' and ubicacion_agregada:
-                    print(f"⚠️  Saltando {campo_frontend} porque Ubicacion ya está agregada")
-                    continue
-                
-                # Si es Ubicacion, marcar como agregada
-                if campo_bd == 'Ubicacion':
-                    ubicacion_agregada = True
-                
-                actualizaciones_equipos.append(f"{campo_bd} = %s")
-                valores_equipos.append(valor)
-                print(f"   ✓ Agregando {campo_bd} = '{valor}'")
-        
-        # ✅ CORREGIDO: Verificar que haya algo que actualizar
-        if actualizaciones_equipos:
-            sql_equipos = f"UPDATE Equipos SET {', '.join(actualizaciones_equipos)} WHERE Serie = %s"
-            valores_equipos.append(serie)
-            
-            print(f"📝 SQL Equipos: {sql_equipos}")
-            print(f"📝 Valores: {valores_equipos}")
-            
-            cursor.execute(sql_equipos, tuple(valores_equipos))
-            print(f"✅ 2. Tabla Equipos actualizada ({len(actualizaciones_equipos)} campos)")
-        else:
-            print(f"ℹ️  No hay campos para actualizar en tabla Equipos")
-        
-        # 📝 3. ACTUALIZAR TABLA ESPECÍFICA
-        print(f"📝 3. Actualizando tabla específica para {tipo_equipo}")
-        
-        # Mapeo de tipo_equipo a tabla específica
-        mapeo_tablas = {
-            'PC': 'PC',
-            'RADIO': 'Radios',
-            'RADIOS_SEGURIDAD': 'Radios_Seguridad',
-            'IMPRESORA': 'Impresoras',
-            'MONITOR': 'Monitor',
-            'UPS': 'Ups',
-            'DECODIFICADOR': 'Decodificadores',
-            'VARIOS': 'Varios',
-            'CAMARA': 'Camaras',
-            'NV_DVR': 'NV_DVR',
-            'HUB_RECEPTOR_VIDEO': 'HUB',
-            'RAICECOM': 'Raicecom',
-            'ROUTER_INTERNET': 'ROUTER_INTERNET',
-            'SWITCH': 'Switch',
-            'TELEFONO': 'Telefonos',
-            'TABLET': 'Tablets',
-            'LECTOR_CODIGOS': 'Lector_Codigos'
-        }
-        
-        tabla_especifica = mapeo_tablas.get(tipo_equipo.upper())
-        
-        if tabla_especifica:
-            try:
-                # Obtener estructura de la tabla específica
-                cursor.execute(f"DESCRIBE {tabla_especifica}")
-                estructura_tabla = cursor.fetchall()
-                columnas_tabla = [col['Field'] for col in estructura_tabla]
-                
-                print(f"📋 Columnas disponibles en {tabla_especifica}: {columnas_tabla}")
-                
-                # ✅ CORREGIDO: Mapeo para tablas específicas
-                mapeo_campos_actualizar = {
-                    'ip': 'IP',
-                    'observaciones': 'Observaciones',
-                    'ubicacion_especifica': 'Ubicacion_Especifica',
-                    'novedad': 'Novedad',
-                    'responsable': 'Nombre_Responsable',
-                    'nombre_responsable': 'Nombre_Responsable',
-                    'area_dependiente': 'Area_Dependiente',
-                    'estado': 'Estado',
-                    'marca': 'Marca',
-                    'modelo': 'Modelo',
-                    'tipo_equipo': 'Tipo_Equipo',
-                    'placa': 'Placa',
-                    'placa_2014': 'Placa_2014',
-                    'placa_homologada': 'Placa_Homologada',
-                    'nombre_equipo': 'Nombre_Equipo',
-                    'usuario_red': 'Usuario_Red',
-                    'sistema_operativo': 'Sistema_Operativo',
-                    'office': 'Office',
-                    'ram': 'Ram',
-                    'disco_duro': 'Disco_Duro',
-                    'foto_url': 'foto_url',
-                    'ubicacion': 'Ubicacion_General',
-                    'ubicacion_general': 'Ubicacion_General'
-                }
-                
-                # ✅ CORREGIDO: Inicializar antes de usar
-                actualizaciones_especificas = []
-                valores_especificos = []
-                
-                for campo_frontend, campo_bd in mapeo_campos_actualizar.items():
-                    if (campo_bd in columnas_tabla and 
-                        campo_frontend in data and 
-                        data[campo_frontend] is not None and
-                        data[campo_frontend] != ''):
-                        
-                        valor = data[campo_frontend]
-                        
-                        # Limpiar estado si tiene emojis (para tablas específicas también)
-                        if campo_bd == 'Estado' and isinstance(valor, str):
-                            emojis_a_remover = ['🟡', '✅', '❌', '🚩', '🔧', '⚡', '🔄']
-                            for emoji in emojis_a_remover:
-                                valor = valor.replace(emoji, '')
-                            valor = valor.strip()
-                            if not valor:
-                                valor = 'PENDIENTE'
-                        
-                        actualizaciones_especificas.append(f"{campo_bd} = %s")
-                        valores_especificos.append(valor)
-                        print(f"   ✓ Agregando a {tabla_especifica}.{campo_bd} = '{valor}'")
-                
-                if actualizaciones_especificas:
-                    sql_especifico = f"UPDATE {tabla_especifica} SET {', '.join(actualizaciones_especificas)} WHERE Serie = %s"
-                    valores_especificos.append(serie)
-                    
-                    print(f"📝 SQL {tabla_especifica}: {sql_especifico}")
-                    print(f"📝 Valores: {valores_especificos}")
-                    
-                    cursor.execute(sql_especifico, tuple(valores_especificos))
-                    print(f"✅ 3. Tabla {tabla_especifica} actualizada ({len(actualizaciones_especificas)} campos)")
-                else:
-                    print(f"ℹ️  No hay campos específicos para actualizar en {tabla_especifica}")
-                    
-            except Exception as e:
-                print(f"⚠️  Error actualizando {tabla_especifica}: {str(e)}")
-                # Continuar aunque falle la tabla específica (el equipo ya se actualizó en tabla principal)
-        
-        # ✅ Confirmar transacción
-        conn.commit()
-        cursor.close()
-        conn.close()
-        
-        print(f"🎉 Equipo {serie} actualizado exitosamente")
-        
-        return jsonify({
-            "success": True,
-            "message": f"Equipo {serie} actualizado exitosamente",
-            "serie": serie,
-            "tipo_equipo": tipo_equipo,
-            "actualizado_en": {
-                "tabla_principal": len(actualizaciones_equipos) > 0,
-                "tabla_especifica": len(actualizaciones_especificas) > 0 if 'actualizaciones_especificas' in locals() else False
-            }
-        }), 200
-        
-    except Exception as e:
-        print(f"❌ ERROR actualizando equipo: {str(e)}")
-        traceback.print_exc()
-        
-        # Revertir cambios si hay error
-        try:
-            if 'conn' in locals() and conn:
-                conn.rollback()
-                if 'cursor' in locals():
-                    cursor.close()
-                conn.close()
-        except:
-            pass
-        
-        return jsonify({
-            "error": f"Error al actualizar equipo: {str(e)}",
-            "detalle": traceback.format_exc() if current_app.debug else None
-        }), 500 '''
+
 
 # ====================================================================
-
-
 # ✅ ENDPOINT 1: Dar de baja (para TODOS los usuarios)
+# ====================================================================
+
 @api_blueprint.route('/equipos/<serie>/baja', methods=['POST'])
 def dar_baja_equipo(serie):
     """
@@ -601,12 +347,13 @@ def dar_baja_equipo(serie):
             
         fecha_baja = data.get("fecha_baja")
         equipo_reemplazo = data.get("equipo_reemplazo", "")
+        motivo_baja = data.get("motivo_baja", "Baja registrada")
         
         if not fecha_baja:
             return jsonify({"error": "Se requiere fecha de baja"}), 400
         
-        # Llamar a la función existente de baja
-        resultado = registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo)
+        # Llamar a la función mejorada de baja
+        resultado = registrar_baja_equipo(serie, fecha_baja, equipo_reemplazo, motivo_baja)
         
         if "error" in resultado:
             return jsonify(resultado), 500
@@ -769,6 +516,275 @@ def obtener_tabla_por_tipo(tipo_equipo):
     return mapeo_tablas.get(tipo_normalizado, None)
     
 
+#-------------------------------------------------------------------------------------------------------
+
+# ====================================================================
+# ✅ ENDPOINTS PARA EQUIPOS DE BAJA
+# ====================================================================
+
+@api_blueprint.route('/equipos-baja/restaurar', methods=['POST'])
+def restaurar_equipo_de_baja():
+    """Restaura un equipo de baja a estado ACTIVO"""
+    try:
+        data = request.get_json()
+        serie = data.get('serie')
+        
+        if not serie:
+            return jsonify({"error": "Se requiere el número de serie"}), 400
+        
+        from db.connection import get_connection
+        
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor()
+        
+        # 1. Verificar que el equipo existe y está de baja
+        cursor.execute("SELECT Estado FROM Equipos WHERE Serie = %s", (serie,))
+        equipo = cursor.fetchone()
+        
+        if not equipo:
+            return jsonify({"error": f"No se encontró el equipo con serie {serie}"}), 404
+        
+        if equipo[0] != 'BAJA':
+            return jsonify({"error": f"El equipo {serie} no está dado de baja"}), 400
+        
+        # 2. Restaurar el equipo
+        cursor.execute("""
+            UPDATE Equipos 
+            SET Estado = 'ACTIVO', 
+                Fecha_Baja = NULL,
+                Equipo_Reemplazo = NULL
+            WHERE Serie = %s
+        """, (serie,))
+        
+        # 3. Obtener tipo para restaurar en tabla específica
+        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
+        tipo_result = cursor.fetchone()
+        tipo_equipo = tipo_result[0] if tipo_result else None
+        
+        # 4. Restaurar en tabla específica si tiene campo Estado
+        if tipo_equipo:
+            mapeo_tablas = {
+                'PC': 'PC',
+                'RADIO': 'Radios',
+                'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+                'IMPRESORA': 'Impresoras',
+                'MONITOR': 'Monitor',
+                'UPS': 'Ups',
+                'DECODIFICADOR': 'Decodificadores',
+                'VARIOS': 'Varios',
+                'CAMARA': 'Camaras',
+                'NV_DVR': 'NV_DVR',
+                'HUB_RECEPTOR_VIDEO': 'HUB',
+                'RAICECOM': 'Raicecom',
+                'ROUTER_INTERNET': 'ROUTER_INTERNET',
+                'SWITCH': 'Switch',
+                'TELEFONO': 'Telefonos',
+                'TABLET': 'Tablets',
+                'LECTOR_CODIGOS': 'Lector_Codigos'
+            }
+            
+            tabla_especifica = mapeo_tablas.get(str(tipo_equipo).upper().strip())
+            
+            if tabla_especifica:
+                try:
+                    # Verificar si la tabla tiene campo Estado
+                    cursor.execute(f"SHOW COLUMNS FROM {tabla_especifica} LIKE 'Estado'")
+                    if cursor.fetchone():
+                        cursor.execute(f"""
+                            UPDATE {tabla_especifica} 
+                            SET Estado = 'ACTIVO'
+                            WHERE Serie = %s
+                        """, (serie,))
+                except Exception as e:
+                    print(f"⚠️ No se pudo restaurar en tabla específica: {str(e)}")
+        
+        conn.commit()
+        
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} restaurado exitosamente",
+            "serie": serie,
+            "estado": "ACTIVO"
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ Error restaurando equipo: {str(e)}")
+        return jsonify({"error": f"Error al restaurar equipo: {str(e)}"}), 500
+
+@api_blueprint.route('/equipos-baja/asignar-reemplazo', methods=['POST'])
+def asignar_reemplazo_baja():
+    """Asigna un equipo reemplazante a un equipo dado de baja"""
+    try:
+        data = request.get_json()
+        serie_baja = data.get('serie_baja')
+        serie_reemplazo = data.get('serie_reemplazo')
+        
+        if not serie_baja:
+            return jsonify({"error": "Se requiere la serie del equipo de baja"}), 400
+        
+        if not serie_reemplazo:
+            return jsonify({"error": "Se requiere la serie del equipo reemplazante"}), 400
+        
+        from db.connection import get_connection
+        
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor()
+        
+        # 1. Verificar que el equipo de baja existe
+        cursor.execute("SELECT Estado FROM Equipos WHERE Serie = %s", (serie_baja,))
+        equipo_baja = cursor.fetchone()
+        
+        if not equipo_baja:
+            return jsonify({"error": f"No se encontró el equipo de baja {serie_baja}"}), 404
+        
+        if equipo_baja[0] != 'BAJA':
+            return jsonify({"error": f"El equipo {serie_baja} no está dado de baja"}), 400
+        
+        # 2. Verificar que el equipo reemplazante existe y está activo
+        cursor.execute("SELECT Estado FROM Equipos WHERE Serie = %s", (serie_reemplazo,))
+        equipo_reemplazo = cursor.fetchone()
+        
+        if not equipo_reemplazo:
+            return jsonify({"error": f"No se encontró el equipo reemplazante {serie_reemplazo}"}), 404
+        
+        if equipo_reemplazo[0] != 'ACTIVO':
+            return jsonify({"error": f"El equipo reemplazante {serie_reemplazo} no está activo"}), 400
+        
+        # 3. Asignar reemplazo
+        cursor.execute("""
+            UPDATE Equipos 
+            SET Equipo_Reemplazo = %s
+            WHERE Serie = %s
+        """, (serie_reemplazo, serie_baja))
+        
+        conn.commit()
+        
+        return jsonify({
+            "success": True,
+            "message": f"Reemplazo asignado exitosamente",
+            "serie_baja": serie_baja,
+            "serie_reemplazo": serie_reemplazo
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ Error asignando reemplazo: {str(e)}")
+        return jsonify({"error": f"Error al asignar reemplazo: {str(e)}"}), 500
+
+@api_blueprint.route('/equipos-baja/actualizar', methods=['PUT'])
+def actualizar_equipo_baja():
+    """Actualiza información de un equipo de baja"""
+    try:
+        data = request.get_json()
+        serie = data.get('serie')
+        
+        if not serie:
+            return jsonify({"error": "Se requiere el número de serie"}), 400
+        
+        from db.connection import get_connection
+        
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
+        
+        cursor = conn.cursor()
+        
+        # Verificar que el equipo existe y está de baja
+        cursor.execute("SELECT Estado FROM Equipos WHERE Serie = %s", (serie,))
+        equipo = cursor.fetchone()
+        
+        if not equipo:
+            return jsonify({"error": f"No se encontró el equipo {serie}"}), 404
+        
+        # Solo permitir actualizar ciertos campos para equipos de baja
+        campos_permitidos = ['observaciones', 'ubicacion_anterior']
+        actualizaciones = []
+        valores = []
+        
+        for campo in campos_permitidos:
+            if campo in data and data[campo] is not None:
+                actualizaciones.append(f"{campo} = %s")
+                valores.append(data[campo])
+        
+        if not actualizaciones:
+            return jsonify({"error": "No se proporcionaron campos para actualizar"}), 400
+        
+        # Actualizar en tabla específica si tiene los campos
+        cursor.execute("SELECT Tipo_Equipo FROM Equipos WHERE Serie = %s", (serie,))
+        tipo_result = cursor.fetchone()
+        tipo_equipo = tipo_result[0] if tipo_result else None
+        
+        if tipo_equipo:
+            mapeo_tablas = {
+                'PC': 'PC',
+                'RADIO': 'Radios',
+                'RADIOS_SEGURIDAD': 'Radios_Seguridad',
+                'IMPRESORA': 'Impresoras',
+                'MONITOR': 'Monitor',
+                'UPS': 'Ups',
+                'DECODIFICADOR': 'Decodificadores',
+                'VARIOS': 'Varios',
+                'CAMARA': 'Camaras',
+                'NV_DVR': 'NV_DVR',
+                'HUB_RECEPTOR_VIDEO': 'HUB',
+                'RAICECOM': 'Raicecom',
+                'ROUTER_INTERNET': 'ROUTER_INTERNET',
+                'SWITCH': 'Switch',
+                'TELEFONO': 'Telefonos',
+                'TABLET': 'Tablets',
+                'LECTOR_CODIGOS': 'Lector_Codigos'
+            }
+            
+            tabla_especifica = mapeo_tablas.get(str(tipo_equipo).upper().strip())
+            
+            if tabla_especifica:
+                try:
+                    # Verificar qué campos tiene la tabla
+                    cursor.execute(f"SHOW COLUMNS FROM {tabla_especifica}")
+                    columnas = [col[0] for col in cursor.fetchall()]
+                    
+                    actualizaciones_especificas = []
+                    valores_especificos = []
+                    
+                    # Solo actualizar campos que existan en la tabla específica
+                    if 'observaciones' in data and 'Observaciones' in columnas:
+                        actualizaciones_especificas.append("Observaciones = %s")
+                        valores_especificos.append(data['observaciones'])
+                    
+                    if 'ubicacion_anterior' in data and 'Ubicacion_Anterior' in columnas:
+                        actualizaciones_especificas.append("Ubicacion_Anterior = %s")
+                        valores_especificos.append(data['ubicacion_anterior'])
+                    
+                    if actualizaciones_especificas:
+                        valores_especificos.append(serie)
+                        sql_especifico = f"""
+                            UPDATE {tabla_especifica} 
+                            SET {', '.join(actualizaciones_especificas)}
+                            WHERE Serie = %s
+                        """
+                        cursor.execute(sql_especifico, tuple(valores_especificos))
+                except Exception as e:
+                    print(f"⚠️ Error actualizando tabla específica: {str(e)}")
+        
+        conn.commit()
+        
+        return jsonify({
+            "success": True,
+            "message": f"Equipo {serie} actualizado exitosamente",
+            "serie": serie
+        }), 200
+        
+    except Exception as e:
+        print(f"❌ Error actualizando equipo de baja: {str(e)}")
+        return jsonify({"error": f"Error al actualizar equipo: {str(e)}"}), 500    
+
+
+#-------------------------------------------------------------------------------------------------------
     
 # ====================================================================
 # ENDPOINTS PARA VERIFICAR ROL 
@@ -1283,47 +1299,68 @@ def obtener_equipos_pendientes():
 # ====================================================================
 
 @api_blueprint.route('/equipos-baja', methods=['GET'])
-# @jwt_required()  # ← COMENTADO TEMPORALMENTE PARA PRUEBAS
-def get_equipos_baja():
+def obtener_equipos_baja():
     """
     Devuelve lista de equipos dados de baja.
-    Usa la función existente listar_equipos_baja() del servicio.
     """
     try:
-        from services.equipos_service import listar_equipos_baja
+        from db.connection import get_connection
         
-        equipos_baja = listar_equipos_baja()
+        conn = get_connection()
+        if not conn:
+            return jsonify({"error": "No se pudo conectar a la base de datos"}), 500
         
-        current_app.logger.info(f"[API] /equipos-baja -> {len(equipos_baja)} registros")
+        cursor = conn.cursor(dictionary=True)
         
-        # Procesar los datos para el frontend
+        # Obtener equipos con estado BAJA
+        cursor.execute("""
+            SELECT 
+                e.*,
+                COALESCE(p.Observaciones, r.Observaciones, i.Observaciones, 
+                         m.Observaciones, u.Observaciones, t.Observaciones,
+                         c.Observaciones) as Observaciones_Especificas
+            FROM Equipos e
+            LEFT JOIN PC p ON e.Serie = p.Serie
+            LEFT JOIN Radios r ON e.Serie = r.Serie
+            LEFT JOIN Impresoras i ON e.Serie = i.Serie
+            LEFT JOIN Monitor m ON e.Serie = m.Serie
+            LEFT JOIN Ups u ON e.Serie = u.Serie
+            LEFT JOIN Tablets t ON e.Serie = t.Serie
+            LEFT JOIN Camaras c ON e.Serie = c.Serie
+            WHERE e.Estado = 'BAJA'
+            ORDER BY e.Fecha_Baja DESC, e.Serie
+        """)
+        
+        equipos = cursor.fetchall()
+        
+        # Procesar los resultados
         equipos_procesados = []
-        for equipo in equipos_baja:
+        for equipo in equipos:
             equipo_procesado = {
-                "serie": equipo.get("Serie") or equipo.get("serie") or "",
-                "tipo_equipo": equipo.get("Tipo_Equipo") or equipo.get("tipo_equipo") or "EQUIPO",
-                "marca": equipo.get("Marca") or equipo.get("marca") or "NO ESPECIFICADA",
-                "modelo": equipo.get("Modelo") or equipo.get("modelo") or "NO ESPECIFICADO",
-                "ubicacion": equipo.get("Ubicacion") or equipo.get("ubicacion") or "NO ESPECIFICADA",
-                "ubicacion_anterior": equipo.get("Ubicacion_Anterior") or equipo.get("ubicacion_anterior") or equipo.get("Ubicacion") or "NO ESPECIFICADA",
-                "responsable": equipo.get("Responsable") or equipo.get("responsable") or "NO ASIGNADO",
-                "fecha_baja": equipo.get("Fecha_Baja") or equipo.get("fecha_baja") or None,
-                "estado_baja": "Baja total",  # Por defecto, ya que están en tabla de bajas
-                "motivo_baja": equipo.get("Motivo_Baja") or equipo.get("motivo_baja") or "",
-                "equipo_reemplazo": equipo.get("Equipo_Reemplazo") or equipo.get("equipo_reemplazo") or None,
+                "serie": equipo.get("Serie"),
+                "tipo_equipo": equipo.get("Tipo_Equipo"),
+                "marca": equipo.get("Marca"),
+                "modelo": equipo.get("Modelo"),
+                "ubicacion": equipo.get("Ubicacion"),
+                "ubicacion_anterior": equipo.get("Ubicacion"),
+                "responsable": equipo.get("Responsable"),
+                "fecha_baja": equipo.get("Fecha_Baja"),
+                "equipo_reemplazo": equipo.get("Equipo_Reemplazo"),
                 "estado": "BAJA",
-                "placa": equipo.get("Placa") or equipo.get("placa") or None,
-                "observaciones": equipo.get("Observaciones") or equipo.get("observaciones") or "",
-                "foto_url": equipo.get("foto_url") or None
+                "placa": equipo.get("Placa"),
+                "observaciones": equipo.get("Observaciones_Especificas"),
+                "foto_url": equipo.get("foto_url")
             }
             equipos_procesados.append(equipo_procesado)
+        
+        cursor.close()
+        conn.close()
         
         return jsonify(equipos_procesados), 200
         
     except Exception as e:
-        current_app.logger.error(f"Error en /api/equipos-baja: {str(e)}")
+        print(f"❌ Error en /api/equipos-baja: {str(e)}")
         return jsonify({"error": f"Error al obtener equipos de baja: {str(e)}"}), 500
-
 
 #-------------------------------------------------------------------
 
@@ -2558,5 +2595,4 @@ def editar_equipo_universal():
 # ====================================================================
 # ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
 # ====================================================================
-
 
