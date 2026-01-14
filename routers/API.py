@@ -1,5 +1,6 @@
 import os
 import uuid
+
 import traceback                            # <-- agregado
 import json  # ✅ ¡AGREGA ESTA LÍNEA!
 from flask import Blueprint, request, jsonify, send_file, current_app
@@ -676,6 +677,9 @@ def asignar_reemplazo_baja():
         print(f"❌ Error asignando reemplazo: {str(e)}")
         return jsonify({"error": f"Error al asignar reemplazo: {str(e)}"}), 500
 
+
+
+
 @api_blueprint.route('/equipos-baja/actualizar', methods=['PUT'])
 def actualizar_equipo_baja():
     """Actualiza información de un equipo de baja"""
@@ -1336,6 +1340,16 @@ def obtener_equipos_baja():
         # Procesar los resultados
         equipos_procesados = []
         for equipo in equipos:
+            observaciones = equipo.get("Observaciones_Especificas", "") or ""
+            
+            # ✅ DETERMINAR estado_baja BASADO EN OBSERVACIONES
+            # Si las observaciones contienen "BAJA", es "Baja total"
+            # Si no, es "Pendiente por baja"
+            if "BAJA" in observaciones.upper():
+                estado_baja = "Baja total"
+            else:
+                estado_baja = "Pendiente por baja"
+            
             equipo_procesado = {
                 "serie": equipo.get("Serie"),
                 "tipo_equipo": equipo.get("Tipo_Equipo"),
@@ -1347,8 +1361,9 @@ def obtener_equipos_baja():
                 "fecha_baja": equipo.get("Fecha_Baja"),
                 "equipo_reemplazo": equipo.get("Equipo_Reemplazo"),
                 "estado": "BAJA",
+                "estado_baja": estado_baja,  # ← ¡ESTO ES LO NUEVO!
                 "placa": equipo.get("Placa"),
-                "observaciones": equipo.get("Observaciones_Especificas"),
+                "observaciones": observaciones,
                 "foto_url": equipo.get("foto_url")
             }
             equipos_procesados.append(equipo_procesado)
@@ -2589,10 +2604,3 @@ def editar_equipo_universal():
         return jsonify({
             "error": f"Error al actualizar equipo: {str(e)}"
         }), 500
-
-
-
-# ====================================================================
-# ENDPOINTS PARA CORRECCIÓN DE DISCREPANCIAS
-# ====================================================================
-

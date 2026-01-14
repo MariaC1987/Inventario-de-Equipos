@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, request, current_app
+from flask import Flask, jsonify, request, current_app, send_from_directory
 from flask_cors import CORS
 from db.connection import close_db, init_db
 from routers.API import api_blueprint
@@ -37,7 +37,7 @@ def create_app():
     """Factory para crear y configurar la app Flask."""
     app = Flask(__name__)
 
-    # ✅ CONFIGURACIÓN CORS MEJORADA - ESTO ES LO MÁS IMPORTANTE
+    # ✅ CONFIGURACIÓN CORS MEJORADA
     CORS(app, 
          origins=["http://localhost:5173", "http://127.0.0.1:5173"],
          methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
@@ -60,11 +60,22 @@ def create_app():
     app.config['MAIL_USERNAME'] = os.environ.get('MAIL_USERNAME')
     app.config['MAIL_PASSWORD'] = os.environ.get('MAIL_PASSWORD')
     app.config['MAIL_DEFAULT_SENDER'] = os.environ.get('MAIL_USERNAME')
+    
+    # ✅ CONFIGURACIÓN CRÍTICA: CARPETA DE SUBIDAS
+    # Configurar la carpeta de uploads (IMPORTANTE: usa ruta absoluta)
+    BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+    UPLOAD_FOLDER = os.path.join(BASE_DIR, 'static', 'uploads')
+    
+    # Crear carpeta si no existe
+    os.makedirs(UPLOAD_FOLDER, exist_ok=True)
+    
+    app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
+    print(f"📁 Carpeta de uploads configurada: {UPLOAD_FOLDER}")
 
     # Inicializa las extensiones
     JWTManager(app)
     
-    # Inicializa Mail con la aplicación (FORMA CORRECTA)
+    # Inicializa Mail con la aplicación
     mail.init_app(app)
 
     # Registro de los blueprints de rutas
@@ -81,14 +92,66 @@ def create_app():
     app.before_request(log_request_info)
     app.after_request(log_response_info)
 
-    # ✅ AGREGAR RUTAS DE PRUEBA PARA DIAGNÓSTICO
+    # ✅ RUTAS DE SERVICIO DE ARCHIVOS ESTÁTICOS (SOLUCIÓN 4)
+    # Esta es la parte más importante para que las imágenes se muestren
+    
+    # Ruta 1: Servir archivos de uploads desde /uploads/<filename>
+    @app.route('/uploads/<path:filename>')
+    def serve_uploaded_file(filename):
+        """Sirve archivos subidos desde la carpeta static/uploads"""
+        try:
+            # Verificar que el archivo existe
+            file_path = os.path.join(app.config['UPLOAD_FOLDER'], filename)
+            if not os.path.exists(file_path):
+                print(f"❌ Archivo no encontrado: {filename}")
+                return jsonify({"error": "Archivo no encontrado"}), 404
+            
+            print(f"✅ Sirviendo archivo: {filename}")
+            return send_from_directory(app.config['UPLOAD_FOLDER'], filename)
+        except Exception as e:
+            print(f"❌ Error sirviendo archivo {filename}: {str(e)}")
+            return jsonify({"error": f"Error al servir archivo: {str(e)}"}), 500
+    
+    # Ruta 2: Listar archivos en uploads (para diagnóstico)
+    @app.route('/api/uploads/list', methods=['GET'])
+    def list_uploaded_files():
+        """Lista todos los archivos en la carpeta de uploads (diagnóstico)"""
+        try:
+            files = os.listdir(app.config['UPLOAD_FOLDER'])
+            return jsonify({
+                "success": True,
+                "folder": app.config['UPLOAD_FOLDER'],
+                "files": files,
+                "count": len(files)
+            })
+        except Exception as e:
+            return jsonify({"error": str(e)}), 500
+
+    # ✅ RUTAS DE PRUEBA PARA DIAGNÓSTICO
     @app.route('/health', methods=['GET'])
     def health_check():
-        return jsonify({"status": "ok", "message": "Backend funcionando"})
+        return jsonify({
+            "status": "ok", 
+            "message": "Backend funcionando",
+            "uploads_folder": app.config['UPLOAD_FOLDER'],
+            "uploads_exists": os.path.exists(app.config['UPLOAD_FOLDER'])
+        })
 
     @app.route('/api/test', methods=['GET'])
     def test_api():
         return jsonify({"message": "API funcionando correctamente"})
+    
+    # ✅ RUTA ESPECIAL: Verificar configuración de imágenes
+    @app.route('/api/debug/images', methods=['GET'])
+    def debug_images():
+        """Diagnóstico de configuración de imágenes"""
+        return jsonify({
+            "upload_folder": app.config['UPLOAD_FOLDER'],
+            "folder_exists": os.path.exists(app.config['UPLOAD_FOLDER']),
+            "folder_writable": os.access(app.config['UPLOAD_FOLDER'], os.W_OK),
+            "example_url": "http://localhost:5000/uploads/nombre_archivo.jpg",
+            "routes_configured": True
+        })
 
     return app
 
@@ -96,6 +159,12 @@ if __name__ == '__main__':
     app = create_app()
     with app.app_context():
         init_db()
+    
+    print("\n" + "="*60)
     print("🚀 Backend iniciado en http://localhost:5000")
     print("🔗 Frontend debería conectarse desde http://localhost:5173")
+    print("📁 Carpeta de uploads:", app.config['UPLOAD_FOLDER'])
+    print("📸 Ruta de imágenes: http://localhost:5000/uploads/<nombre_archivo>")
+    print("="*60 + "\n")
+    
     app.run(host='0.0.0.0', port=5000, debug=True)
